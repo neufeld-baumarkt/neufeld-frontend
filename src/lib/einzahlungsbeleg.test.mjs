@@ -70,19 +70,17 @@ test('suggests only a unique exact closing match', () => {
   assert.deepEqual(matchingClosingSets([...closings, { id: 'three', expectedDepositCents: 30000 }], 50000), [['one'], ['two', 'three']]);
 });
 
-test('review requires arithmetic, exact assignment and manual archive confirmation', () => {
+test('review requires arithmetic and exact assignment', () => {
   const parsed = parseDepositReceiptText(receipt);
   const closing = { id: 'one', expectedDepositCents: 50000 };
-  assert.deepEqual(validateReceiptReview(parsed, [closing], true), []);
-  assert.match(validateReceiptReview(parsed, [closing], false).join(' '), /OneDrive/);
-  assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 49900 }, [closing], true).join(' '), /stimmen nicht überein/);
+  assert.deepEqual(validateReceiptReview(parsed, [closing]), []);
+  assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 49900 }, [closing]).join(' '), /stimmen nicht überein/);
 });
 
 test('coin pickup review uses the same receipt checks without a day-close assignment', () => {
   const parsed = parseDepositReceiptText(receipt);
   const options = { requireClosingMatch: false };
-  assert.deepEqual(validateReceiptReview(parsed, [], true, options), []);
-  assert.match(validateReceiptReview(parsed, [], false, options).join(' '), /OneDrive/);
-  assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 100 }, [], true, options).join(' '), /Scheine und Belegsumme/);
-  assert.match(validateReceiptReview(parsed, [], true).join(' '), /Tagesabschluss/);
+  assert.deepEqual(validateReceiptReview(parsed, [], options), []);
+  assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 100 }, [], options).join(' '), /Scheine und Belegsumme/);
+  assert.match(validateReceiptReview(parsed, []).join(' '), /Tagesabschluss/);
 });

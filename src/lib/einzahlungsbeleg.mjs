@@ -188,7 +188,7 @@ export function matchingClosingSets(closings = [], receiptTotalCents) {
   return matches;
 }
 
-export function validateReceiptReview(receipt, selectedClosings = [], onedriveConfirmed = false, { requireClosingMatch = true } = {}) {
+export function validateReceiptReview(receipt, selectedClosings = [], { requireClosingMatch = true } = {}) {
   const errors = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.depositDate || '')) errors.push('Einzahlungsdatum prüfen.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(receipt.depositTime || '')) errors.push('Uhrzeit prüfen.');
@@ -201,6 +201,5 @@ export function validateReceiptReview(receipt, selectedClosings = [], onedriveCo
     if (!selectedClosings.length) errors.push('Tagesabschluss auswählen.');
     else if (selectedTotal !== receipt.receiptTotalCents) errors.push('Beleg und Tagesabschluss stimmen nicht überein.');
   }
-  if (!onedriveConfirmed) errors.push('OneDrive-Ablage bestätigen.');
   return errors;
 }
