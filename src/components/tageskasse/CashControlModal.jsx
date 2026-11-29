@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import BankReleaseControl from './BankReleaseControl';
 import IndependentCashRecount from './IndependentCashRecount';
 
-export default function CashControlModal({ branch, businessDate, onClose }) {
-  const [mode, setMode] = useState(null);
+export default function CashControlModal({ branch, businessDate, bankDayId, onDocumentWithoutCount, onBankReleased, onClose }) {
+  const [mode, setMode] = useState(bankDayId ? 'bank' : null);
   const dialogRef = useRef(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -26,7 +26,7 @@ export default function CashControlModal({ branch, businessDate, onClose }) {
           <button type="button" onClick={() => setMode('bank')} className="min-h-16 rounded-xl bg-[#800000] px-4 font-black text-white">Kontrolle vor dem Bankgang</button>
           <button type="button" onClick={() => setMode('recount')} className="min-h-16 rounded-xl border border-[#800000] px-4 font-black text-[#800000]">Tresor und SafeBags nachzählen</button>
         </div>}
-        {mode==='bank'&&<BankReleaseControl branch={branch} />}
+        {mode==='bank'&&<BankReleaseControl branch={branch} initialDayId={bankDayId} onDocumentWithoutCount={onDocumentWithoutCount} onReleased={onBankReleased} />}
         {mode==='recount'&&<IndependentCashRecount branch={branch} businessDate={businessDate} />}
       </div>
     </div>
