@@ -117,7 +117,7 @@ export default function Tageskassenabrechnung() {
   }
 
   function openReceipt(closing = null) {
-    const pending = closing ?? (receiptClosings.every((item) => item.safeBagPending) ? receiptClosings[0] : null);
+    const pending = closing ?? receiptClosings.find((item) => item.safeBagPending);
     if (pending?.safeBagPending) return openSafeBag(pending.dayId);
     setBlindReceiptDayId(null);
     setReceiptOpen(true);
