@@ -26,6 +26,24 @@ async function request(path, options = {}, branch = '') {
 }
 
 export const kassenabrechnungApi = {
+  bankReleaseDays(branch) {
+    return request('/api/tageskasse/bank-releases', { cache:'no-store' }, branch);
+  },
+  bankReleaseDay(branch, dayId) {
+    return request(`/api/tageskasse/bank-releases/${encodeURIComponent(dayId)}`, { cache:'no-store' }, branch);
+  },
+  releaseToBank(branch, dayId, payload) {
+    return request(`/api/tageskasse/bank-releases/${encodeURIComponent(dayId)}`, { method:'POST', body:JSON.stringify(payload) }, branch);
+  },
+  independentRecountContext(branch) {
+    return request('/api/tageskasse/independent-recounts/context', { cache:'no-store' }, branch);
+  },
+  independentRecounts(branch) {
+    return request('/api/tageskasse/independent-recounts', { cache:'no-store' }, branch);
+  },
+  saveIndependentRecount({ branch, ...payload }) {
+    return request('/api/tageskasse/independent-recounts', { method:'POST', body:JSON.stringify(payload) }, branch);
+  },
   coinPickupContext(branch) {
     return request('/api/tageskasse/coin-pickups/context', { cache:'no-store' }, branch);
   },
