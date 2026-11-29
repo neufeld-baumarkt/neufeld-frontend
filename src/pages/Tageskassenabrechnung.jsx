@@ -15,6 +15,7 @@ import CoinPickupModal from '../components/tageskasse/CoinPickupModal';
 import toast from 'react-hot-toast';
 import KasseneinzaehlModal from '../components/tageskasse/KasseneinzaehlModal';
 import CashControlModal from '../components/tageskasse/CashControlModal';
+import CashShortcutMenu from '../components/tageskasse/CashShortcutMenu';
 import KassensturzModal from '../components/tageskasse/KassensturzModal';
 import KassenabrechnungsModal from '../components/tageskasse/KassenabrechnungsModal';
 import KassenabrechnungsArchiv from '../components/tageskasse/KassenabrechnungsArchiv';
@@ -53,8 +54,6 @@ const processes = [
     enabled: true,
   },
 ];
-
-const shortcutButton = 'min-h-11 rounded-xl border border-white/20 px-4 font-bold hover:bg-white/10';
 
 export default function Tageskassenabrechnung() {
   const navigate = useNavigate();
@@ -212,12 +211,6 @@ export default function Tageskassenabrechnung() {
           </div>
         </div>
       </header>
-      {branch && branch.toLowerCase() !== 'alle' && <div className="mx-auto flex max-w-[1300px] flex-wrap justify-end gap-2 px-4 pt-4 sm:px-6">
-        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('count')}>Kassensturz</button>
-        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('safe-bag')}>SafeBag nachzählen</button>
-        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('safe')}>Tresor überprüfen</button>
-        <button type="button" className={shortcutButton} onClick={() => setCoinPickupOpen(true)}>Kleingeldbestellung</button>
-      </div>}
 
       <div className="mx-auto max-w-[1300px] p-3 sm:p-6 lg:p-10">
         <section className="rounded-3xl bg-gradient-to-br from-[#4a4747] to-[#302e2e] p-5 shadow-2xl sm:p-8 lg:p-10">
@@ -227,20 +220,26 @@ export default function Tageskassenabrechnung() {
               <h1 className="mt-2 text-3xl font-black leading-tight sm:text-5xl">Was möchtest du erledigen?</h1>
             </div>
 
-            <div className="shrink-0 rounded-2xl border border-white/10 bg-white/[.06] px-4 py-3 sm:text-right">
-              <div className="text-xs font-bold uppercase tracking-wider text-white/40">Geschäftstag</div>
-              <div className="mt-1 font-black capitalize">{displayedBusinessDate}</div>
-              {canBackdate&&<label className="mt-3 block text-left text-xs font-bold text-white/65 sm:text-right">
-                Nacherfassungsdatum
-                <input
-                  type="date"
-                  value={selectedBusinessDate}
-                  max={currentBusinessDate}
-                  onChange={(event)=>{setOpeningCountOpen(false);setClosingOpen(false);setSafeCountOpen(false);setDayCloseV2Open(false);setActiveOpenings([]);setDayClosingCount(0);setBusinessDayStatus('open');setSelectedBusinessDate(event.target.value||currentBusinessDate);}}
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-white/20 bg-white px-3 font-bold text-[#242121]"
-                />
-              </label>}
-              {branch&&branch.toLowerCase()!=='alle'&&<button type="button" onClick={()=>setDayCloseDemoOpen(true)} className="mt-3 min-h-11 w-full rounded-xl border border-amber-300/60 bg-amber-300/10 px-4 font-black text-amber-100 hover:bg-amber-300/20">Demo starten</button>}
+            <div className="flex min-w-0 items-center gap-1 sm:shrink-0">
+              <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/[.06] px-4 py-3 sm:text-right">
+                <div className="text-xs font-bold uppercase tracking-wider text-white/40">Geschäftstag</div>
+                <div className="mt-1 font-black capitalize">{displayedBusinessDate}</div>
+                {canBackdate&&<label className="mt-3 block text-left text-xs font-bold text-white/65 sm:text-right">
+                  Nacherfassungsdatum
+                  <input
+                    type="date"
+                    value={selectedBusinessDate}
+                    max={currentBusinessDate}
+                    onChange={(event)=>{setOpeningCountOpen(false);setClosingOpen(false);setSafeCountOpen(false);setDayCloseV2Open(false);setActiveOpenings([]);setDayClosingCount(0);setBusinessDayStatus('open');setSelectedBusinessDate(event.target.value||currentBusinessDate);}}
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-white/20 bg-white px-3 font-bold text-[#242121]"
+                  />
+                </label>}
+                {branch&&branch.toLowerCase()!=='alle'&&<button type="button" onClick={()=>setDayCloseDemoOpen(true)} className="mt-3 min-h-11 w-full rounded-xl border border-amber-300/60 bg-amber-300/10 px-4 font-black text-amber-100 hover:bg-amber-300/20">Demo starten</button>}
+              </div>
+              {branch&&branch.toLowerCase()!=='alle'&&<CashShortcutMenu onSelect={(action) => {
+                if (action==='coin-pickup') setCoinPickupOpen(true);
+                else openCashShortcut(action);
+              }}/>}
             </div>
           </div>
           {historicalMode&&<div className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-300/15 p-4 font-bold text-amber-100">
