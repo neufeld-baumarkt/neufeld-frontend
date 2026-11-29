@@ -28,6 +28,7 @@ export default function TresorabschlussV2Process({ mode, transferCents, safeTarg
   const inputRefs = useRef([]);
   const calculationPayload=useMemo(()=>({countType:'closing',looseMoney,coinRollCounts:rollCounts,banknoteCounts:noteCounts,eurocontrolTotalCents:safeTargetCents}),[looseMoney,noteCounts,rollCounts,safeTargetCents]);
   const {calculation:result}=useCashCalculation({calculate:calculateCash,workflow:'safe-count',payload:calculationPayload,initialValue:{countedTotalCents:0,differenceCents:null,rollAmountCents:{},banknoteAmountCents:{}}});
+  const isPickup = mode === 'coin-pickup';
   const differenceCents=result?.differenceCents;
   const updateCount = (setter, key, value) => setter((current)=>({ ...current, [key]: value === '' ? undefined : Number(String(value).replace(/\D/g, '') || 0) }));
   const saveCount = async () => {
@@ -80,10 +81,10 @@ export default function TresorabschlussV2Process({ mode, transferCents, safeTarg
     <div className={`mt-6 rounded-2xl border-2 p-5 ${differenceCents === 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-950' : 'border-amber-400 bg-amber-50 text-amber-950'}`}>
       <div className="grid gap-4 sm:grid-cols-3">
         <div><span className="text-xs font-black uppercase opacity-50">Gezählt</span><strong className="block text-2xl">{formatEuroFromCents(result.countedTotalCents)}</strong></div>
-        <div><span className="text-xs font-black uppercase opacity-50">EuroControl-SOLL</span><strong className="block text-2xl">{formatEuroFromCents(safeTargetCents)}</strong></div>
-        <div><span className="text-xs font-black uppercase opacity-50">Differenz</span><strong className="block text-2xl">{Number.isInteger(differenceCents) ? formatEuroFromCents(differenceCents,{signed:true}) : '—'}</strong></div>
+        {!isPickup && <div><span className="text-xs font-black uppercase opacity-50">EuroControl-SOLL</span><strong className="block text-2xl">{formatEuroFromCents(safeTargetCents)}</strong></div>}
+        {!isPickup && <div><span className="text-xs font-black uppercase opacity-50">Differenz</span><strong className="block text-2xl">{Number.isInteger(differenceCents) ? formatEuroFromCents(differenceCents,{signed:true}) : '—'}</strong></div>}
       </div>
     </div>
-    <button type="button" onClick={saveCount} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">Tresorzählung speichern</button>
+    <button type="button" onClick={saveCount} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">{isPickup ? 'Weiter zum Einzahlungsbeleg' : 'Tresorzählung speichern'}</button>
   </div>;
 }

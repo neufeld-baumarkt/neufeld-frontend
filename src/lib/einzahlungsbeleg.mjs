@@ -188,7 +188,7 @@ export function matchingClosingSets(closings = [], receiptTotalCents) {
   return matches;
 }
 
-export function validateReceiptReview(receipt, selectedClosings = [], onedriveConfirmed = false) {
+export function validateReceiptReview(receipt, selectedClosings = [], onedriveConfirmed = false, { requireClosingMatch = true } = {}) {
   const errors = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt.depositDate || '')) errors.push('Einzahlungsdatum prüfen.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(receipt.depositTime || '')) errors.push('Uhrzeit prüfen.');
@@ -196,9 +196,11 @@ export function validateReceiptReview(receipt, selectedClosings = [], onedriveCo
   if (!/^\d{4,40}$/.test(receipt.terminalNumber || '')) errors.push('Terminalnummer prüfen.');
   if (!Number.isInteger(receipt.receiptTotalCents) || receipt.receiptTotalCents <= 0) errors.push('Belegsumme prüfen.');
   if (receiptBanknoteTotalCents(receipt.banknoteCounts) !== receipt.receiptTotalCents) errors.push('Scheine und Belegsumme stimmen nicht überein.');
-  const selectedTotal = selectedClosings.reduce((sum, closing) => sum + Number(closing.expectedDepositCents || 0), 0);
-  if (!selectedClosings.length) errors.push('Tagesabschluss auswählen.');
-  else if (selectedTotal !== receipt.receiptTotalCents) errors.push('Beleg und Tagesabschluss stimmen nicht überein.');
+  if (requireClosingMatch) {
+    const selectedTotal = selectedClosings.reduce((sum, closing) => sum + Number(closing.expectedDepositCents || 0), 0);
+    if (!selectedClosings.length) errors.push('Tagesabschluss auswählen.');
+    else if (selectedTotal !== receipt.receiptTotalCents) errors.push('Beleg und Tagesabschluss stimmen nicht überein.');
+  }
   if (!onedriveConfirmed) errors.push('OneDrive-Ablage bestätigen.');
   return errors;
 }
