@@ -39,7 +39,7 @@ export const kasseneinzaehlungApi = {
     const payload = await request(`/api/tageskasse/previous-closing?drawer=${encodeURIComponent(drawerNumber)}`, {}, branch);
     return payload.closing;
   },
-  async saveOpeningCount({ drawerNumber, carryoverDecision, attempts, replaceActiveOpeningId }, branch) {
+  async saveOpeningCount({ drawerNumber, carryoverDecision, attempts, replaceActiveOpeningId, acknowledgedCoinWarning }, branch) {
     const normalizedAttempts = attempts.map((attempt) => ({
       counts: attempt.counts,
       proofToken: attempt.proofToken,
@@ -50,6 +50,7 @@ export const kasseneinzaehlungApi = {
         drawerNumber,
         replaceActiveOpeningId: replaceActiveOpeningId || null,
         carryoverDecision,
+        acknowledgedCoinWarning,
         attempts: normalizedAttempts,
       }),
     }, branch);

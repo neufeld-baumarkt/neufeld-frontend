@@ -64,9 +64,9 @@ export const kassenabrechnungApi = {
   latestRolls(signal) {
     return request('/api/tageskasse/safe-counts/latest-rolls', { signal });
   },
-  async calculate(workflow, payload, branch) {
+  async calculate(workflow, payload, branch, signal) {
     const response = await request(`/api/tageskasse/calculations/${encodeURIComponent(workflow)}`, {
-      method:'POST', body:JSON.stringify(payload || {}),
+      method:'POST', body:JSON.stringify(payload || {}), signal,
     }, branch);
     return response.calculation;
   },

@@ -261,7 +261,7 @@ export default function Tageskassenabrechnung() {
           {...draftProps('drawer_opening')}
           branch={branch}
           businessDate={selectedBusinessDate}
-          calculateCash={(workflow,payload)=>kassenabrechnungApi.calculate(workflow,payload,branch)}
+          calculateCash={(workflow,payload,signal)=>kassenabrechnungApi.calculate(workflow,payload,branch,signal)}
           onClose={() => setOpeningCountOpen(false)}
           verifyPin={(pin, options) => kasseneinzaehlungApi.verifyPin(pin, { ...options, branch })}
           loadFirstUseCandidates={() => employeePinApi.firstUseCandidates({ branch })}

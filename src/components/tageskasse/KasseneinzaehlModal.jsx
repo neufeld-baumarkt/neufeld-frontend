@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CASH_DENOMINATIONS,
+  CASH_DENOMINATIONS, countCashCents,
   formatEuroFromCents,
 } from '../../lib/kasseneinzaehlung.mjs';
 import { needsPersonalPinSetup, personalPinError } from '../../lib/employeePinRules.mjs';
@@ -142,6 +142,8 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
   const [firstUseSecondPerson, setFirstUseSecondPerson] = useState(false);
   const [resumeTargetStage, setResumeTargetStage] = useState('');
   const [resumeNeedsCounter, setResumeNeedsCounter] = useState(false);
+  const [coinReview, setCoinReview] = useState(null);
+  const [acknowledgedCoinWarning, setAcknowledgedCoinWarning] = useState(restored.acknowledgedCoinWarning ?? null);
   const calculationPayload=useMemo(()=>({counts,attemptsCount:attempts.length,drawerNumber}),[attempts.length,counts,drawerNumber]);
   const {calculation}=useCashCalculation({calculate:calculateCash,workflow:'opening',payload:calculationPayload,enabled:Boolean(drawerNumber),initialValue:{targetCents:25000,countedCents:0,differenceCents:-25000,previousDifferenceAvailable:false,recountRecommended:false}});
   const countedCents=calculation?.countedCents||0;
@@ -150,8 +152,8 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
   const draftState = useMemo(()=>({
     employee: employee ? { id: employee.id, name: employee.name } : null,
     counter: counter ? { id: counter.id, name: counter.name } : null,
-    drawerNumber, counts, attempts: attempts.map((attempt)=>({ ...attempt, countedBy: attempt.countedBy ? { id: attempt.countedBy.id, name: attempt.countedBy.name } : null })), previousClosing, activeOpening, replacementConfirmed,
-  }), [activeOpening, attempts, counter, counts, drawerNumber, employee, previousClosing, replacementConfirmed]);
+    drawerNumber, counts, acknowledgedCoinWarning, attempts: attempts.map((attempt)=>({ ...attempt, countedBy: attempt.countedBy ? { id: attempt.countedBy.id, name: attempt.countedBy.name } : null })), previousClosing, activeOpening, replacementConfirmed,
+  }), [acknowledgedCoinWarning, activeOpening, attempts, counter, counts, drawerNumber, employee, previousClosing, replacementConfirmed]);
   const autosaveEnabled = Boolean(employee && !['resume','pin','first-use-pin','second-pin','complete'].includes(stage));
   const draftSave = useWorkflowDraftAutosave({ enabled: autosaveEnabled, initialDraft, stage, state: draftState, saveDraft });
   const closeSafely = useCallback(async () => {
@@ -267,10 +269,10 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
     }
   };
 
-  const finish = async (openingCents, carryoverDecision = 'none', { includeCurrent = true } = {}) => {
+  const finish = async (openingCents, carryoverDecision = 'none', { includeCurrent = true, finalCountedCents = countedCents, coinAcknowledgement = acknowledgedCoinWarning } = {}) => {
     setBusy(true); setError('');
     const completedAttempts = includeCurrent
-      ? [...attempts, { countedCents, countedBy: counter||employee, denominationCounts: { ...counts } }]
+      ? [...attempts, { countedCents:finalCountedCents, countedBy: counter||employee, denominationCounts: { ...counts } }]
       : attempts;
     try {
       const verifiedPeople = [employee, counter].filter(Boolean);
@@ -284,6 +286,7 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
       const saved = await onComplete({
         branch, businessDate, drawerNumber, carryoverDecision,
         previousClosingId: previousClosing?.id || null,
+        acknowledgedCoinWarning: coinAcknowledgement,
         replaceActiveOpeningId: replacementOpeningId(activeOpening, replacementConfirmed),
         attempts: requestAttempts,
       });
@@ -297,6 +300,7 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
       carryoverDecision,
         attempts: completedAttempts,
         opening: saved?.opening,
+        coinWarning: saved?.coinWarning ?? coinAcknowledgement,
       });
       setStage('complete');
     } catch (failure) {
@@ -312,17 +316,36 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
     finally { setBusy(false); }
   };
 
-  const checkCount = async () => {
-    setError('');
-    let checked;
-    try { checked=await calculateCash('opening',calculationPayload); }
-    catch(failure){return setError(failure.message);}
-    if (checked.countedCents <= 0) return setError('Bitte zuerst die Stückelungen der Lade eintragen.');
-    if (checked.countedCents === checked.targetCents) return finish(checked.countedCents);
-
-    const updated = [...attempts, { countedCents:checked.countedCents, countedBy: counter||employee, denominationCounts: { ...counts } }];
+  const continueCount = (checked) => {
+    const reason = checked.coinWarning?.reason ?? null;
+    setCoinReview(null);
+    setAcknowledgedCoinWarning(reason);
+    if (checked.countedCents === checked.targetCents) {
+      return finish(checked.countedCents, 'none', { finalCountedCents:checked.countedCents, coinAcknowledgement:reason });
+    }
+    const updated = [...attempts, { countedCents:checked.countedCents, countedBy:counter||employee, denominationCounts:{ ...counts } }];
     setAttempts(updated);
     setStage('difference-choice');
+  };
+
+  const checkCount = async () => {
+    setError('');
+    setBusy(true);
+    let checked;
+    try {
+      checked = await calculateCash('opening', {
+        ...calculationPayload, checkCoinBalance:true, proofToken:(counter||employee).proofToken,
+      }, AbortSignal.timeout(1000));
+    } catch (failure) {
+      if (failure.name !== 'TimeoutError') return setError(failure.message);
+      const hasCoins = CASH_DENOMINATIONS.some(({ cents }) => cents <= 200 && Number(counts[cents]) > 0);
+      checked = { countedCents:countCashCents(counts), targetCents, coinWarning:hasCoins ? null : { reason:'no_coins' } };
+    } finally {
+      setBusy(false);
+    }
+    if (checked.countedCents <= 0) return setError('Bitte zuerst die Stückelungen der Lade eintragen.');
+    if (checked.coinWarning) setCoinReview(checked);
+    else await continueCount(checked);
   };
 
   const startAnotherCount = () => {
@@ -388,7 +411,7 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
           </div>
         </div>}
 
-        {stage==='count'&&<CashGrid counts={counts} setCounts={setCounts} countedCents={countedCents} targetCents={targetCents} denominationAmounts={calculation?.denominationAmounts} title={attempts.length===0?'Lade vollständig zählen':counter?`${counter.name} zählt jetzt nach`:'Bitte vollständig nachzählen'} instruction={attempts.length===0?'Trage nur die Anzahl jeder Münze und jedes Scheins ein. Das Backend rechnet automatisch.':'Beginne die Zählung erneut bei null. Die vorherige Zählung bleibt im Protokoll erhalten.'}/>}
+        {stage==='count'&&<fieldset disabled={busy}><CashGrid counts={counts} setCounts={(next)=>{setCoinReview(null);setCounts(next);}} countedCents={countedCents} targetCents={targetCents} denominationAmounts={calculation?.denominationAmounts} title={attempts.length===0?'Lade vollständig zählen':counter?`${counter.name} zählt jetzt nach`:'Bitte vollständig nachzählen'} instruction={attempts.length===0?'Trage nur die Anzahl jeder Münze und jedes Scheins ein. Das Backend rechnet automatisch.':'Beginne die Zählung erneut bei null. Die vorherige Zählung bleibt im Protokoll erhalten.'}/></fieldset>}
 
         {stage==='difference-choice'&&<div className="mx-auto max-w-3xl text-center">
           <CircleAlert className={`mx-auto ${calculation?.recountRecommended?'text-amber-700':'text-[#800000]'}`} size={56}/>
@@ -419,12 +442,17 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
         {stage==='complete'&&<div className="mx-auto max-w-2xl text-center">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-600 text-white"><Check size={46}/></div>
           <h3 className="mt-5 text-3xl font-black">Kasse ist eingezählt</h3><p className="mt-2 text-black/60">Die Kassenschicht von {result.employee.name} mit Lade {result.drawerNumber} kann beginnen.</p>
-          <div className="mt-6 grid gap-3 rounded-2xl bg-white p-5 text-left shadow-sm sm:grid-cols-2"><div><span className="text-xs font-bold uppercase text-black/45">Verbindlicher Anfangsbestand</span><strong className="mt-1 block text-2xl">{formatEuroFromCents(result.openingCents)}</strong></div><div><span className="text-xs font-bold uppercase text-black/45">Status</span><strong className="mt-1 block text-lg text-emerald-700">{result.carryoverDecision==='keep-in-drawer'?'Vorgängerdifferenz übernommen':'Ordnungsgemäß eingezählt'}</strong></div></div>
+          <div className="mt-6 grid gap-3 rounded-2xl bg-white p-5 text-left shadow-sm sm:grid-cols-2"><div><span className="text-xs font-bold uppercase text-black/45">Verbindlicher Anfangsbestand</span><strong className="mt-1 block text-2xl">{formatEuroFromCents(result.openingCents)}</strong></div><div><span className="text-xs font-bold uppercase text-black/45">Status</span><strong className="mt-1 block text-lg text-emerald-700">{result.carryoverDecision==='keep-in-drawer'?'Vorgängerdifferenz übernommen':result.coinWarning?'Eingezählt mit Münzgeldhinweis':'Ordnungsgemäß eingezählt'}</strong></div></div>
           <button onClick={onClose} className="mt-6 min-h-12 rounded-xl bg-emerald-700 px-7 font-black text-white">Fertig</button>
         </div>}
       </div>
 
-      {stage==='count'&&<footer className="flex flex-col-reverse gap-3 border-t bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7"><button type="button" onClick={()=>setStage(drawerNumber?'drawer':'pin')} className="min-h-12 rounded-xl border px-5 font-bold"><ArrowLeft className="mr-2 inline" size={18}/>Zurück</button><button type="button" data-cash-count-submit onClick={checkCount} className="min-h-12 rounded-xl bg-[#800000] px-6 font-black text-white">Zählung prüfen</button></footer>}
+      {stage==='count'&&coinReview&&<div role="alert" className="mx-4 mt-2 shrink-0 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950 sm:mx-7">
+        <strong>{coinReview.coinWarning.reason==='no_coins' ? 'Keine Münzen erfasst' : 'Deutlich weniger Münzgeld in der Lade'}</strong>
+        {coinReview.coinWarning.referenceCoinCents!=null&&<p>Letzte Abrechnung der Lade: {formatEuroFromCents(coinReview.coinWarning.referenceCoinCents)} Münzgeld. Jetzt gezählt: {formatEuroFromCents(coinReview.coinWarning.countedCoinCents)}.</p>}
+        <p>Bitte prüfe die Stückelung. Falls sie stimmt, kannst du mit der Einzählung fortfahren.</p>
+      </div>}
+      {stage==='count'&&<footer className="flex flex-col-reverse gap-3 border-t bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7"><button type="button" disabled={busy} onClick={()=>{setCoinReview(null);setStage(drawerNumber?'drawer':'pin');}} className="min-h-12 rounded-xl border px-5 font-bold"><ArrowLeft className="mr-2 inline" size={18}/>Zurück</button><button type="button" disabled={busy} data-cash-count-submit onClick={()=>coinReview ? continueCount(coinReview) : checkCount()} className="min-h-12 rounded-xl bg-[#800000] px-6 font-black text-white">{coinReview ? 'Trotzdem weiter' : 'Zählung prüfen'}</button></footer>}
     </div>
   </div>;
 }
