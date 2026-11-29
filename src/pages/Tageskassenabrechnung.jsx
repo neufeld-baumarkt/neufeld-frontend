@@ -221,6 +221,10 @@ export default function Tageskassenabrechnung() {
             </div>
 
             <div className="flex min-w-0 items-center gap-1 sm:shrink-0">
+              {branch&&branch.toLowerCase()!=='alle'&&<CashShortcutMenu onSelect={(action) => {
+                if (action==='coin-pickup') setCoinPickupOpen(true);
+                else openCashShortcut(action);
+              }}/>}
               <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/[.06] px-4 py-3 sm:text-right">
                 <div className="text-xs font-bold uppercase tracking-wider text-white/40">Geschäftstag</div>
                 <div className="mt-1 font-black capitalize">{displayedBusinessDate}</div>
@@ -236,10 +240,6 @@ export default function Tageskassenabrechnung() {
                 </label>}
                 {branch&&branch.toLowerCase()!=='alle'&&<button type="button" onClick={()=>setDayCloseDemoOpen(true)} className="mt-3 min-h-11 w-full rounded-xl border border-amber-300/60 bg-amber-300/10 px-4 font-black text-amber-100 hover:bg-amber-300/20">Demo starten</button>}
               </div>
-              {branch&&branch.toLowerCase()!=='alle'&&<CashShortcutMenu onSelect={(action) => {
-                if (action==='coin-pickup') setCoinPickupOpen(true);
-                else openCashShortcut(action);
-              }}/>}
             </div>
           </div>
           {historicalMode&&<div className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-300/15 p-4 font-bold text-amber-100">
