@@ -26,6 +26,18 @@ async function request(path, options = {}, branch = '') {
 }
 
 export const kassenabrechnungApi = {
+  coinPickupContext(branch) {
+    return request('/api/tageskasse/coin-pickups/context', { cache:'no-store' }, branch);
+  },
+  previewCoinPickup(payload, branch) {
+    return request('/api/tageskasse/coin-pickups/preview', { method:'POST', body:JSON.stringify(payload) }, branch);
+  },
+  saveCoinPickup(payload, branch) {
+    return request('/api/tageskasse/coin-pickups', { method:'POST', body:JSON.stringify(payload) }, branch);
+  },
+  coinPickupReports(branch) {
+    return request('/api/tageskasse/coin-pickups', { cache:'no-store' }, branch);
+  },
   async watchPending(branch, signal, onChange) {
     const response = await fetch(`${baseUrl()}/api/tageskasse/safe-counts/pending`, {
       headers: { 'X-Cash-Branch': branch, Authorization: `Bearer ${token()}` },

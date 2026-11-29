@@ -18,7 +18,7 @@ const noteLabel = (cents) => `${cents / 100} €`;
 const dateLabel = (value) => value ? new Date(`${value}T12:00:00`).toLocaleDateString('de-DE') : '–';
 const centsInput = (cents) => Number.isInteger(cents) ? (cents / 100).toFixed(2).replace('.', ',') : '';
 
-export default function EinzahlungsbelegModal({ branch, closings, onClose, onConfirm }) {
+export default function EinzahlungsbelegModal({ branch, closings = [], onClose, onConfirm, previewPickup, renderPickup, onRestartCount }) {
   const [stage, setStage] = useState('capture');
   const [previewUrl, setPreviewUrl] = useState('');
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -33,6 +33,8 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
   const [secondPin, setSecondPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [comparison, setComparison] = useState(null);
+  const [pickup, setPickup] = useState(null);
   const workerRef = useRef(null);
 
   useEffect(() => () => {
@@ -47,6 +49,8 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
   const selectedTotalCents = selectedClosings.reduce((sum, closing) => sum + Number(closing.expectedDepositCents || 0), 0);
   const countedTotalCents = receiptBanknoteTotalCents(receipt.banknoteCounts);
   const amountMatches = selectedClosings.length > 0 && selectedTotalCents === receipt.receiptTotalCents;
+  const receiptKey = JSON.stringify({ receipt, onedriveConfirmed });
+  const currentComparison = comparison?.receiptKey === receiptKey ? comparison.result : null;
 
   const photograph = async (event) => {
     const file = event.target.files?.[0];
@@ -102,14 +106,29 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
 
   const submit = async (event) => {
     event.preventDefault();
-    const errors = validateReceiptReview(receipt, selectedClosings, onedriveConfirmed);
+    if (busy) return;
+    const errors = validateReceiptReview(receipt, selectedClosings, onedriveConfirmed, { requireClosingMatch: !previewPickup });
+    if (previewPickup && !currentComparison) {
+      if (errors.length) return setError(errors.join(' '));
+      setBusy(true);
+      setError('');
+      try {
+        const result = await previewPickup({ ...receipt, onedriveConfirmed });
+        setComparison({ receiptKey, result });
+      } catch (failure) {
+        setError(failure.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (pin.length !== 4 || secondPin.length !== 4) errors.push('Bitte beide persönlichen PINs eingeben.');
     else if (pin === secondPin) errors.push('Es müssen zwei unterschiedliche Personen bestätigen.');
     if (errors.length) return setError(errors.join(' '));
     setBusy(true);
     setError('');
     try {
-      await onConfirm({
+      const result = await onConfirm({
         branch,
         closingIds: selectedIds,
         ...receipt,
@@ -117,6 +136,7 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
         pin,
         secondPin,
       });
+      if (previewPickup) setPickup(result.report);
       setPin('');
       setSecondPin('');
       setStage('complete');
@@ -134,7 +154,7 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-2 sm:p-5" role="dialog" aria-modal="true" aria-label="Einzahlungsbeleg erfassen">
     <div className="flex max-h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-[#f5f1ec] text-[#242020] shadow-2xl">
       <header className="flex items-center justify-between border-b-4 border-amber-400 bg-[#990000] px-5 py-4 text-white sm:px-7">
-        <div><div className="text-xs font-black uppercase tracking-[.2em] text-white/70">Tageskassenabrechnung</div><h2 className="text-2xl font-black">Einzahlungsbeleg</h2></div>
+        <div><div className="text-xs font-black uppercase tracking-[.2em] text-white/70">{previewPickup?'Kleingeldabholung':'Tageskassenabrechnung'}</div><h2 className="text-2xl font-black">Einzahlungsbeleg</h2></div>
         <button type="button" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Schließen"><X/></button>
       </header>
       <div className="overflow-y-auto p-5 sm:p-7">
@@ -194,7 +214,7 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
             </section>
           </div>
 
-          <section className="mt-7 rounded-2xl bg-white p-4 sm:p-5">
+          {!previewPickup&&<section className="mt-7 rounded-2xl bg-white p-4 sm:p-5">
             <h3 className="text-xl font-black">Welcher Tagesabschluss gehört zum Beleg?</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {closings.map((closing)=><label key={closing.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 ${selectedIds.includes(closing.id)?'border-amber-400 bg-amber-50':'border-black/10'}`}>
@@ -205,7 +225,7 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
             <div className={`mt-4 rounded-xl p-4 font-black ${amountMatches?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-900'}`}>
               {amountMatches ? 'Betrag stimmt mit dem Tagesabschluss überein.' : `Ausgewählt: ${formatEuroCents(selectedTotalCents)} · Beleg: ${formatEuroCents(receipt.receiptTotalCents)}`}
             </div>
-          </section>
+          </section>}
 
           <section className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
             <h3 className="text-xl font-black">Beleg jetzt wie gewohnt einscannen</h3>
@@ -213,19 +233,29 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
             <label className="mt-4 flex cursor-pointer items-start gap-3 font-bold"><input type="checkbox" checked={onedriveConfirmed} onChange={(event)=>setOnedriveConfirmed(event.target.checked)} className="mt-0.5 h-6 w-6 accent-[#990000]"/>Ich habe den Beleg in OneDrive gespeichert.</label>
           </section>
 
+          {currentComparison&&<section className={`mt-5 rounded-2xl p-4 ${currentComparison.expectedTotalCents === currentComparison.countedTotalCents?'bg-emerald-100':'bg-amber-100'}`}>
+            <h3 className="font-black">Tresorbestand abgleichen</h3>
+            <p>Gezählt: {formatEuroCents(currentComparison.countedTotalCents)}</p>
+            {currentComparison.expectedTotalCents == null
+              ? <p>Kein bestätigter Bestand vor der Abholung. Der Bericht bleibt offen.</p>
+              : <><p>Erwartet: {formatEuroCents(currentComparison.expectedTotalCents)}</p><p>Differenz: {formatEuroCents(currentComparison.countedTotalCents - currentComparison.expectedTotalCents)}</p></>}
+          </section>}
           <section className="mx-auto mt-5 max-w-md">
+            {(!previewPickup || currentComparison)&&<>
             <label className="font-black">PIN Mitarbeiter 1<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-2 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl font-black text-black caret-[#800000] tracking-[.4em]" placeholder="••••"/></label>
             <label className="font-black">PIN Mitarbeiter 2<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={secondPin} onChange={(event)=>setSecondPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-2 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl font-black text-black caret-[#800000] tracking-[.4em]" placeholder="••••"/></label>
-            <button disabled={busy} className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#990000] px-5 text-lg font-black text-white disabled:opacity-50"><FileCheck2/>{busy?'Wird gespeichert …':'Beleg verbindlich zuordnen'}</button>
+            </>}
+            <button disabled={busy} className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#990000] px-5 text-lg font-black text-white disabled:opacity-50"><FileCheck2/>{previewPickup&&!currentComparison ? (busy?'Wird abgeglichen …':'Tresorbestand abgleichen') : (busy?'Wird gespeichert …':previewPickup?'Kleingeldabholung bestätigen':'Beleg verbindlich zuordnen')}</button>
+            {onRestartCount&&<button type="button" onClick={onRestartCount} disabled={busy} className="mt-3 min-h-11 w-full rounded-xl border px-4 font-bold">Tresorzählung neu starten</button>}
           </section>
         </form>}
 
-        {stage === 'complete' && <section className="py-8 text-center">
+        {stage === 'complete' && (pickup && renderPickup ? renderPickup(pickup) : <section className="py-8 text-center">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-600 text-white"><Check size={48}/></div>
           <h3 className="mt-5 text-3xl font-black">Beleg ist zugeordnet</h3>
           <p className="mt-2 text-lg text-black/60">Die Belegdaten sind gespeichert. Das Kamerafoto wurde verworfen.</p>
           <button type="button" onClick={onClose} className="mt-7 min-h-12 rounded-xl bg-emerald-700 px-8 font-black text-white">Fertig</button>
-        </section>}
+        </section>)}
       </div>
     </div>
   </div>;

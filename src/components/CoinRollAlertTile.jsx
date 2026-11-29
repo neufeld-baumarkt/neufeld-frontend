@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { coinRollAlerts } from '../lib/tresorzaehlung.mjs';
@@ -31,6 +32,7 @@ export default function CoinRollAlertTile({ branch }) {
 
   if (!alerts.length) return null;
   return <section aria-live="polite" aria-labelledby="coin-roll-alert-title" className="w-full min-w-0 max-w-sm overflow-hidden rounded-2xl border border-white/20 bg-[#353232] text-white shadow-xl">
+    <Link to="/tageskassenabrechnung?kleingeld=abholung" className="block rounded-2xl hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white">
     <header className="bg-[#800000] px-4 py-3">
       <h2 id="coin-roll-alert-title" className="text-lg font-black">Rollengeld in {branch}</h2>
     </header>
@@ -46,5 +48,6 @@ export default function CoinRollAlertTile({ branch }) {
         </li>;
       })}
     </ul>
+    </Link>
   </section>;
 }

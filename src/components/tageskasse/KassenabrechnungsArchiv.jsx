@@ -1,3 +1,4 @@
+import CoinPickupReport from './CoinPickupReport';
 import { SAFE_CHECK_LABELS } from '../../lib/tagesabschlussV2.mjs';
 import { Archive, ArrowRight, BadgeCheck, Banknote, ChevronDown, CircleAlert, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -74,6 +75,18 @@ export default function KassenabrechnungsArchiv({ branch, refreshKey, verifyPin,
   },[finalizedDays]);
 
   const load=async()=>{if(!branch)return;setBusy(true);setError('');try{const [payload,days]=await Promise.all([kassenabrechnungApi.dayOverview(branch),kassenabrechnungApi.finalizedDays(branch)]);setItems(payload.closings||[]);setOpenings(payload.openings||[]);setBusinessDate(payload.businessDate||'');setBusinessDayStatus(payload.businessDayStatus||'open');setFinalReport(payload.finalReport||null);setFinalizedDays(days);setCanCorrect(payload.canCorrect===true);onOverviewChange?.(payload);}catch(failure){setError(failure.message);}finally{setBusy(false);}};
+  const [coinReports, setCoinReports] = useState(null);
+  const [coinError, setCoinError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setCoinReports(null);
+    setCoinError('');
+    kassenabrechnungApi.coinPickupReports(branch).then(({ reports }) => {
+      if (active) setCoinReports(reports);
+    }).catch((error) => { if (active) setCoinError(error.message); });
+    return () => { active = false; };
+  }, [branch, refreshKey]);
+
   useEffect(()=>{load();},[branch,refreshKey]);
   useEffect(()=>{const now=new Date();const midnight=new Date(now);midnight.setHours(24,0,1,0);const timer=setTimeout(load,midnight.getTime()-now.getTime());return()=>clearTimeout(timer);},[branch]);
   const open=async(id)=>{setBusy(true);setError('');try{const payload=await kassenabrechnungApi.closing(id,branch);setDetail(payload.closing);setCanCorrect(payload.canCorrect===true);setKind('zero');setAmount('');setReason('');setPin('');setNotificationConfirmed(false);}catch(failure){setError(failure.message);}finally{setBusy(false);}};
@@ -90,6 +103,16 @@ export default function KassenabrechnungsArchiv({ branch, refreshKey, verifyPin,
     <h3 className="mt-7 text-sm font-black uppercase tracking-wider text-white/45">Abgelöste Kassen</h3>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">{replacedOpenings.map((item)=>{const replacement=openingsById.get(Number(item.replacedByOpeningId));return <div key={item.id} className="rounded-2xl border border-orange-300/25 bg-orange-300/[.07] p-4"><div className="flex items-start justify-between gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-300/20 text-orange-200"><Banknote size={23}/></span><span className="rounded-full bg-orange-300/15 px-3 py-1 text-xs font-black text-orange-100">Nicht abgerechnet</span></div><strong className="mt-3 block text-lg">{item.employee.name} · Lade {item.drawerNumber}</strong><span className="mt-1 block text-sm text-white/50">Eingezählt {dateTime(item.completedAt)}</span><span className="mt-2 block text-sm text-orange-100/80">{replacement?`Abgelöst durch ${replacement.employee.name} · ${dateTime(item.endedAt)}`:`Abgelöst ${dateTime(item.endedAt)}`}</span></div>})}{!busy&&!replacedOpenings.length&&<div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-white/45 sm:col-span-2">Heute wurde noch keine Kasse abgelöst.</div>}</div>
     {archiveOpen&&<div className="fixed inset-0 z-[135] flex items-end justify-center bg-black/75 sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="day-archive-title"><div className="flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-[#f7f4ef] text-black shadow-2xl sm:rounded-3xl"><header className="flex items-center justify-between bg-[#800000] px-5 py-4 text-white"><h3 id="day-archive-title" className="text-xl font-black">Archiv Tagesberichte</h3><button onClick={()=>setArchiveOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Archiv schließen"><X/></button></header><div className="overflow-y-auto p-4 sm:p-6"><div className="space-y-3">{finalizedMonths.map((month,index)=><details key={month.key} defaultOpen={index===0} className="group overflow-hidden rounded-2xl border border-black/10 bg-white"><summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3"><span className="text-lg font-black capitalize">{month.label}</span><span className="flex items-center gap-2"><span className="rounded-full bg-black/5 px-3 py-1 text-xs font-black text-black/55">{month.days.length} {month.days.length===1?'Bericht':'Berichte'}</span><ChevronDown size={20} className="transition-transform group-open:rotate-180"/></span></summary><div className="grid gap-3 border-t border-black/10 p-3 sm:grid-cols-2">{month.days.map((day)=><button key={day.businessDate} onClick={async()=>{setBusy(true);try{setDayReport(await kassenabrechnungApi.finalizedDay(String(day.businessDate).slice(0,10),branch));}catch(failure){setError(failure.message);}finally{setBusy(false);}}} className="relative rounded-2xl border border-emerald-700/20 bg-emerald-50 p-4 pr-28 text-left hover:bg-emerald-100"><strong className="text-lg">{dateOnly(day.businessDate)}</strong><span className="mt-1 block text-sm text-black/50">{day.closingCount} Einzelabrechnungen · abgeschlossen {dateTime(day.finalizedAt)}</span><span className="mt-3 block font-black text-emerald-800">{formatEuroFromCents(day.babReport?.bookedCents??day.totals?.bankPayoutCents)} BaB gebucht</span>{Number(day.babReport?.safeSkimCents)>0&&<span className="mt-1 block text-sm font-bold text-amber-800">davon {formatEuroFromCents(day.babReport.safeSkimCents)} Tresorabschöpfung</span>}{day.closeException&&<span className="mt-2 block font-bold text-amber-900">Abgeschlossen mit Ausnahme</span>}{day.receiptVerified===true&&<span className="absolute right-4 top-5"><VerifiedStamp/></span>}</button>)}</div></details>)}{!busy&&!finalizedMonths.length&&<div className="rounded-2xl border border-dashed border-black/15 p-5 text-center text-black/45">Noch kein Geschäftstag wurde vollständig abgeschlossen.</div>}</div></div></div></div>}
+    <section className="mt-5">
+      <h3 className="text-lg font-black">Kleingeldabholungen</h3>
+      {coinError&&<p role="alert" className="mt-2 text-red-200">{coinError}</p>}
+      {!coinError&&!coinReports&&<p role="status" className="mt-2">Wird geladen …</p>}
+      {coinReports?.length===0&&<p className="mt-2 text-white/60">Noch keine Kleingeldabholung erfasst.</p>}
+      {coinReports?.map((report)=><details key={report.id} className="mt-3 rounded-xl bg-[#f7f4ef] text-black">
+        <summary className="cursor-pointer p-4 font-bold">{dateTime(report.countedAt)} · {report.verified?'Verifiziert':'Offen'}</summary>
+        <CoinPickupReport report={report}/>
+      </details>)}
+    </section>
     {dayReport&&<div className="fixed inset-0 z-[140] flex items-end justify-center bg-black/75 sm:items-center sm:p-5"><div className="flex max-h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl bg-[#f7f4ef] text-black sm:rounded-3xl"><header className="flex items-center justify-between bg-[#800000] px-5 py-4 text-white"><div><div className="text-xs font-bold uppercase tracking-widest text-white/60">Digitaler Leitz-Ordner · Read-only</div><h3 className="text-xl font-black">Tagesbericht {dateOnly(dayReport.businessDate)}</h3></div><button onClick={()=>setDayReport(null)} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><X/></button></header><div className="overflow-y-auto p-4 sm:p-6">{dayReport.closeException&&<section className="mb-4 rounded-xl bg-amber-100 p-4">
           <h4 className="font-black">Abgeschlossen mit Ausnahme</h4>
           <p>Fehlende Nachweise: {dayReport.closeException.missingChecks.map((check)=>SAFE_CHECK_LABELS[check]).join(', ')}</p>

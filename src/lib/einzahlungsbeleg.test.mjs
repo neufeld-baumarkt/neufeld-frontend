@@ -77,3 +77,12 @@ test('review requires arithmetic, exact assignment and manual archive confirmati
   assert.match(validateReceiptReview(parsed, [closing], false).join(' '), /OneDrive/);
   assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 49900 }, [closing], true).join(' '), /stimmen nicht überein/);
 });
+
+test('coin pickup review uses the same receipt checks without a day-close assignment', () => {
+  const parsed = parseDepositReceiptText(receipt);
+  const options = { requireClosingMatch: false };
+  assert.deepEqual(validateReceiptReview(parsed, [], true, options), []);
+  assert.match(validateReceiptReview(parsed, [], false, options).join(' '), /OneDrive/);
+  assert.match(validateReceiptReview({ ...parsed, receiptTotalCents: 100 }, [], true, options).join(' '), /Scheine und Belegsumme/);
+  assert.match(validateReceiptReview(parsed, [], true).join(' '), /Tagesabschluss/);
+});
