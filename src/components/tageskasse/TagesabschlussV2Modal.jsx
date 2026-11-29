@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatEuroFromCents } from '../../lib/kasseneinzaehlung.mjs';
-import { BANK_BOOKING_INFO_TEXT, buildDayCloseV2ViewModel } from '../../lib/tagesabschlussV2.mjs';
+import { BANK_BOOKING_INFO_TEXT, SAFE_CHECK_LABELS, buildDayCloseV2ViewModel } from '../../lib/tagesabschlussV2.mjs';
 import { finalizeDayCloseDemo } from '../../lib/tagesabschlussDemo.mjs';
 import { useCashCalculation } from '../../lib/useCashCalculation';
 import { useWorkflowDraftAutosave } from '../../lib/useWorkflowDraftAutosave';
@@ -119,19 +119,21 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     setContextError('');
     loadContext().then((loaded) => {
       if (!active) return;
-      if (loaded?.activeOpenings?.length) throw new Error('Es sind noch aktive Kassenschichten vorhanden.');
-      if (!loaded?.closings?.length) throw new Error('Es wurde noch keine Kasse abgerechnet.');
+      const blockers = [];
+      if (loaded.activeOpenings?.length) blockers.push('Es sind noch aktive Kassenschichten vorhanden.');
+      if (!loaded.closings?.length) blockers.push('Es wurde noch keine Kasse abgerechnet.');
+      if (blockers.length) {
+        const missing = loaded.missingSafeChecks?.map((check) => SAFE_CHECK_LABELS[check]);
+        if (missing?.length) blockers.push('Offene Tresorkontrollen: ' + missing.join(', ') + '.');
+        throw new Error(blockers.join(' '));
+      }
       setDayCloseContext(loaded);
       if (loaded.finalSafeCount && !initialDraft?.state?.finalSafeCount) {
         setFinalSafeCount(loaded.finalSafeCount);
         setPersistedFinalSafeCount(loaded.finalSafeCount);
       }
-      if (initialDraft) {
-        setStage('resume');
-      } else if (loaded.dailyMetrics) {
-        setReportData(loaded.dailyMetrics);
-        setStage('safe-access');
-      } else setStage('report');
+      if (!initialDraft && loaded.dailyMetrics) setReportData(loaded.dailyMetrics);
+      setStage(loaded.missingSafeChecks?.length ? 'prerequisites' : initialDraft ? 'resume' : loaded.dailyMetrics ? 'safe-access' : 'report');
     }).catch((failure) => {
       if (!active) return;
       setContextError(failure.message);
@@ -140,7 +142,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     return () => { active = false; };
   }, [finalized, initialDraft, loadContext]);
   const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount }),[activeProcess,canOpenDepositSafe,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
-  const draftSave = useWorkflowDraftAutosave({ enabled: !demoMode&&!finalized&&!['loading','load-error','resume'].includes(stage), initialDraft, stage, state: draftState, saveDraft });
+  const draftSave = useWorkflowDraftAutosave({ enabled: !demoMode&&!finalized&&!['loading','load-error','resume','prerequisites'].includes(stage), initialDraft, stage, state: draftState, saveDraft });
   const closeSafely = useCallback(async () => {
     if (draftBusy) return;
     if (demoMode) return onClose();
@@ -306,7 +308,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     setActiveProcess('');
   };
 
-  const finalizeV2 = async ({ firstPin, secondPin }) => {
+  const finalizeV2 = async ({ firstPin, secondPin, closeException }) => {
     if (demoMode) {
       const completed = finalizeDayCloseDemo({ reportData, calculation:bankCalculation, safeCount:finalSafeCount });
       setFinalized(true);
@@ -339,6 +341,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     try {
       finalized = await finalizeDay({
         safeCountId: savedSafeCount.id,
+        closeException,
         eurocontrolCashTotalCents: reportData.eurocontrolBankCents,
         looseChangePayoutConfirmed: true,
         additionalSafeSkimConfirmed: true,
@@ -355,6 +358,12 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       });
     } catch (failure) {
       if (createdSafeCount) setPersistedFinalSafeCount(savedSafeCount);
+      try {
+        const current = await loadContext();
+        setDayCloseContext((previous) => ({ ...previous, missingSafeChecks: current.missingSafeChecks }));
+      } catch {
+        // Keep the original error for the operator.
+      }
       throw failure;
     }
     const approvals = [{ id: first.id, name: first.name }, { id: second.id, name: second.name }];
@@ -393,11 +402,22 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
 
       <div className="overflow-y-auto p-4 sm:p-6">
         {closeError&&<div role="alert" className="mb-4 rounded-xl border-2 border-red-300 bg-red-50 p-3 font-bold text-red-800">{closeError}</div>}
-        {stage!=='resume'&&!['loading','load-error'].includes(stage)&&<WorkflowDraftStatus status={draftSave.status} lastSavedAt={draftSave.lastSavedAt}/>}
+        {stage!=='resume'&&!['loading','load-error','prerequisites'].includes(stage)&&<WorkflowDraftStatus status={draftSave.status} lastSavedAt={draftSave.lastSavedAt}/>}
         <div className="mb-5 flex flex-wrap gap-2 text-xs font-bold"><span className="rounded-full bg-white px-3 py-1.5">Filiale: {branch}</span><span className="rounded-full bg-white px-3 py-1.5">Geschäftstag: {businessDate}</span></div>
 
         {stage==='loading'&&<div className="py-16 text-center"><RefreshCw className="mx-auto animate-spin text-[#800000]" size={52}/><p className="mt-4 font-bold">Geschäftstag wird geladen …</p></div>}
         {stage==='load-error'&&<div className="mx-auto max-w-2xl rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-center font-bold text-red-800">{contextError}</div>}
+        {stage==='prerequisites'&&<div className="mx-auto max-w-2xl rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
+          <h3 className="text-xl font-black">Für den regulären Abschluss fehlen Tresorkontrollen</h3>
+          <ul className="mt-3 list-disc pl-6">
+            {dayCloseContext.missingSafeChecks.map((check)=><li key={check}>{SAFE_CHECK_LABELS[check]}</li>)}
+          </ul>
+          <p className="mt-3">Holt die Kontrollen nach, wenn das möglich ist. Wenn sie sich nicht nachholen lassen, könnt ihr den Ausnahmeabschluss vorbereiten.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={closeSafely} className="min-h-11 rounded-xl border border-amber-800 px-4 font-black">Zurück</button>
+            <button type="button" onClick={()=>setStage(initialDraft ? 'resume' : dayCloseContext.dailyMetrics ? 'safe-access' : 'report')} className="min-h-11 rounded-xl bg-[#800000] px-4 font-black text-white">Ausnahmeabschluss vorbereiten</button>
+          </div>
+        </div>}
         {stage==='resume'&&<WorkflowDraftResume
           title="Tagesabschluss"
           description={activeProcess||'angefangener Ablauf'}
@@ -467,6 +487,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           calculation={bankCalculation}
           safeCount={finalSafeCount}
           closingCount={context.closingCount}
+          missingSafeChecks={dayCloseContext?.missingSafeChecks}
           onFinalize={finalizeV2}
           onBack={()=>{setStage('dashboard');setActiveProcess('');}}
         />}

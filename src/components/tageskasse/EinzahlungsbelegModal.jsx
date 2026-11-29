@@ -30,6 +30,7 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
   const [receiptTotalInput, setReceiptTotalInput] = useState('');
   const [onedriveConfirmed, setOnedriveConfirmed] = useState(false);
   const [pin, setPin] = useState('');
+  const [secondPin, setSecondPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const workerRef = useRef(null);
@@ -102,7 +103,8 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
   const submit = async (event) => {
     event.preventDefault();
     const errors = validateReceiptReview(receipt, selectedClosings, onedriveConfirmed);
-    if (pin.length !== 4) errors.push('Persönlichen PIN eingeben.');
+    if (pin.length !== 4 || secondPin.length !== 4) errors.push('Bitte beide persönlichen PINs eingeben.');
+    else if (pin === secondPin) errors.push('Es müssen zwei unterschiedliche Personen bestätigen.');
     if (errors.length) return setError(errors.join(' '));
     setBusy(true);
     setError('');
@@ -113,8 +115,10 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
         ...receipt,
         onedriveConfirmed: true,
         pin,
+        secondPin,
       });
       setPin('');
+      setSecondPin('');
       setStage('complete');
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
@@ -210,7 +214,8 @@ export default function EinzahlungsbelegModal({ branch, closings, onClose, onCon
           </section>
 
           <section className="mx-auto mt-5 max-w-md">
-            <label className="font-black">Mit persönlichem PIN bestätigen<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-2 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl font-black text-black caret-[#800000] tracking-[.4em]" placeholder="••••"/></label>
+            <label className="font-black">PIN Mitarbeiter 1<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-2 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl font-black text-black caret-[#800000] tracking-[.4em]" placeholder="••••"/></label>
+            <label className="font-black">PIN Mitarbeiter 2<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={secondPin} onChange={(event)=>setSecondPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-2 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl font-black text-black caret-[#800000] tracking-[.4em]" placeholder="••••"/></label>
             <button disabled={busy} className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#990000] px-5 text-lg font-black text-white disabled:opacity-50"><FileCheck2/>{busy?'Wird gespeichert …':'Beleg verbindlich zuordnen'}</button>
           </section>
         </form>}

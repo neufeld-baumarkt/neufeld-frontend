@@ -26,6 +26,29 @@ async function request(path, options = {}, branch = '') {
 }
 
 export const kassenabrechnungApi = {
+  async watchPending(branch, signal, onChange) {
+    const response = await fetch(`${baseUrl()}/api/tageskasse/safe-counts/pending`, {
+      headers: { 'X-Cash-Branch': branch, Authorization: `Bearer ${token()}` },
+      signal,
+    });
+    if (!response.ok || !response.body) throw new Error('Tresorstatus konnte nicht geladen werden.');
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const lines = (buffer + value).split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (line && !signal.aborted) onChange(JSON.parse(line));
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  },
   latestRolls(signal) {
     return request('/api/tageskasse/safe-counts/latest-rolls', { signal });
   },
