@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Banknote,
   Calculator,
+  ClipboardCheck,
   Landmark,
   LockKeyhole,
   MapPin,
@@ -15,6 +16,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import CoinPickupModal from '../components/tageskasse/CoinPickupModal';
 import toast from 'react-hot-toast';
 import KasseneinzaehlModal from '../components/tageskasse/KasseneinzaehlModal';
+import CashControlModal from '../components/tageskasse/CashControlModal';
 import KassensturzModal from '../components/tageskasse/KassensturzModal';
 import KassenabrechnungsModal from '../components/tageskasse/KassenabrechnungsModal';
 import KassenabrechnungsArchiv from '../components/tageskasse/KassenabrechnungsArchiv';
@@ -46,6 +48,7 @@ const processes = [
     enabled: true,
   },
   { id: 'cash-count', label: 'Kassensturz', icon: ScanLine, enabled: true },
+  { id:'cash-control',label:'Tresor / Bar an Bank überprüfen',icon:ClipboardCheck,enabled:true },
   {
     id: 'safe-count',
     label: 'Tresorzählung',
@@ -66,6 +69,7 @@ export default function Tageskassenabrechnung() {
     return next;
   }, { replace:true });
   const [openingCountOpen, setOpeningCountOpen] = useState(false);
+  const [cashControlOpen, setCashControlOpen] = useState(false);
   const [cashCountOpen, setCashCountOpen] = useState(false);
   const [closingOpen, setClosingOpen] = useState(false);
   const [closingPreset, setClosingPreset] = useState(null);
@@ -158,6 +162,7 @@ export default function Tageskassenabrechnung() {
   const openProcess = (process) => {
     if (!process.enabled) return toast('Dieser Prozess wird erst nach der gemeinsamen fachlichen Festlegung freigeschaltet.', { icon: '🔒' });
     if (!branch || branch.toLowerCase() === 'alle') return toast.error('Bitte zuerst eine Filiale für diesen Kassenvorgang auswählen.');
+    if (process.id === 'cash-control') return setCashControlOpen(true);
     if (process.id === 'cash-count') return setCashCountOpen(true);
     if (businessDayStatus === 'finalized') return toast.error('Dieser Geschäftstag ist bereits vollständig abgeschlossen und Read-only.');
     if (process.id === 'opening-count') return setOpeningCountOpen(true);
@@ -276,6 +281,7 @@ export default function Tageskassenabrechnung() {
           onComplete={async(payload)=>{const saved=await kasseneinzaehlungApi.saveOpeningCount(payload,branch);setArchiveRefreshKey((current)=>current+1);return saved;}}
         />
       )}
+      {cashControlOpen && <CashControlModal branch={branch} businessDate={selectedBusinessDate} onClose={() => setCashControlOpen(false)} />}
       {cashCountOpen && <KassensturzModal onClose={() => setCashCountOpen(false)} />}
       {closingOpen && (
         <KassenabrechnungsModal

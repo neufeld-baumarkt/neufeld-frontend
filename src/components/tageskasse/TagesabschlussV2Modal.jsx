@@ -346,6 +346,10 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         looseChangePayoutConfirmed: true,
         additionalSafeSkimConfirmed: true,
         bankPayoutConfirmed: true,
+        depositSafeOpened: canOpenDepositSafe,
+        physicalBanknoteCounts: canOpenDepositSafe === true
+          ? Object.fromEntries(Object.entries(bankCalculation.finalCounts).map(([euro, quantity]) => [Number(euro) * 100, quantity]))
+          : undefined,
         safeBagConfirmed: true,
         workflowVersion: 'v2',
         dailyMetrics: {
