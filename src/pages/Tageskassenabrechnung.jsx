@@ -9,12 +9,13 @@ import {
   ReceiptText,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import CoinPickupModal from '../components/tageskasse/CoinPickupModal';
 import toast from 'react-hot-toast';
 import KasseneinzaehlModal from '../components/tageskasse/KasseneinzaehlModal';
 import CashControlModal from '../components/tageskasse/CashControlModal';
+import KassensturzModal from '../components/tageskasse/KassensturzModal';
 import KassenabrechnungsModal from '../components/tageskasse/KassenabrechnungsModal';
 import KassenabrechnungsArchiv from '../components/tageskasse/KassenabrechnungsArchiv';
 import TresorzaehlungsModal from '../components/tageskasse/TresorzaehlungsModal';
@@ -53,6 +54,8 @@ const processes = [
   },
 ];
 
+const shortcutButton = 'min-h-11 rounded-xl border border-white/20 px-4 font-bold hover:bg-white/10';
+
 export default function Tageskassenabrechnung() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,6 +80,12 @@ export default function Tageskassenabrechnung() {
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [cashShortcut, setCashShortcut] = useState(null);
+  const cashShortcutRef = useRef(null);
+  function openCashShortcut(mode) {
+    cashShortcutRef.current = mode;
+    setCashShortcut(mode);
+  }
   const [blindReceiptDayId, setBlindReceiptDayId] = useState(null);
   const [activeOpenings, setActiveOpenings] = useState([]);
   const [dayClosingCount, setDayClosingCount] = useState(0);
@@ -147,7 +156,7 @@ export default function Tageskassenabrechnung() {
       .then((entries)=>{
         if (!active) return;
         const drafts=Object.fromEntries(entries); setWorkflowDrafts(drafts);
-        if (coinPickupOpen || safeBagDayId || receiptOpen) return;
+        if (coinPickupOpen || safeBagDayId || receiptOpen || cashShortcutRef.current) return;
         const first=types.find((type)=>drafts[type]);
         if(first==='drawer_opening')setOpeningCountOpen(true);
         if(first==='drawer_closing')setClosingOpen(true);
@@ -203,10 +212,11 @@ export default function Tageskassenabrechnung() {
           </div>
         </div>
       </header>
-      {branch && branch.toLowerCase() !== 'alle' && <div className="mx-auto flex max-w-[1300px] justify-end px-4 pt-4 sm:px-6">
-        <button type="button" className="min-h-11 rounded-xl border border-white/20 px-4 font-bold hover:bg-white/10" onClick={() => setCoinPickupOpen(true)}>
-          Kleingeldbestellung
-        </button>
+      {branch && branch.toLowerCase() !== 'alle' && <div className="mx-auto flex max-w-[1300px] flex-wrap justify-end gap-2 px-4 pt-4 sm:px-6">
+        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('count')}>Kassensturz</button>
+        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('safe-bag')}>SafeBag nachzählen</button>
+        <button type="button" className={shortcutButton} onClick={() => openCashShortcut('safe')}>Tresor überprüfen</button>
+        <button type="button" className={shortcutButton} onClick={() => setCoinPickupOpen(true)}>Kleingeldbestellung</button>
       </div>}
 
       <div className="mx-auto max-w-[1300px] p-3 sm:p-6 lg:p-10">
@@ -345,6 +355,7 @@ export default function Tageskassenabrechnung() {
         businessDate={selectedBusinessDate}
         onClose={()=>{setCoinPickupOpen(false);setArchiveRefreshKey((current)=>current+1);}}
       />}
+      {branch&&branch.toLowerCase()!=='alle'&&cashShortcut&&<KassensturzModal key={cashShortcut} mode={cashShortcut} onClose={()=>openCashShortcut(null)}/>}
       {branch&&branch.toLowerCase()!=='alle'&&safeBagDayId&&<CashControlModal key={safeBagDayId}
         branch={branch} businessDate={selectedBusinessDate} bankDayId={safeBagDayId}
         onClose={()=>openSafeBag(null)}
