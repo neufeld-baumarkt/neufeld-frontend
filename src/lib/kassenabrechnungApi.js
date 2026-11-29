@@ -25,6 +25,32 @@ async function request(path, options = {}, branch = '') {
   return payload;
 }
 
+async function watchCashStatus(path, signal, onChange, branch) {
+  const response = await fetch(`${baseUrl()}${path}`, {
+    headers: { ...(branch ? { 'X-Cash-Branch':branch } : {}), Authorization: `Bearer ${token()}` },
+    signal,
+  });
+  if (response.status === 403) return false;
+  if (!response.ok || !response.body) throw new Error('Tresorstatus konnte nicht geladen werden.');
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (line && !signal.aborted) onChange(JSON.parse(line));
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  return true;
+}
+
 export const kassenabrechnungApi = {
   bankReleaseDays(branch) {
     return request('/api/tageskasse/bank-releases', { cache:'no-store' }, branch);
@@ -56,28 +82,17 @@ export const kassenabrechnungApi = {
   coinPickupReports(branch) {
     return request('/api/tageskasse/coin-pickups', { cache:'no-store' }, branch);
   },
-  async watchPending(branch, signal, onChange, includeBank = false) {
-    const response = await fetch(`${baseUrl()}/api/tageskasse/safe-counts/pending${includeBank ? '?includeBank=true' : ''}`, {
-      headers: { 'X-Cash-Branch': branch, Authorization: `Bearer ${token()}` },
-      signal,
-    });
-    if (!response.ok || !response.body) throw new Error('Tresorstatus konnte nicht geladen werden.');
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        const lines = (buffer + value).split('\n');
-        buffer = lines.pop();
-        for (const line of lines) {
-          if (line && !signal.aborted) onChange(JSON.parse(line));
-        }
-      }
-    } finally {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
-    }
+  watchPending(branch, signal, onChange, includeBank = false) {
+    return watchCashStatus(`/api/tageskasse/safe-counts/pending${includeBank ? '?includeBank=true' : ''}`, signal, onChange, branch);
+  },
+  watchDifferences(signal, onChange) {
+    return watchCashStatus('/api/tageskasse/safe-differences/changes', signal, onChange);
+  },
+  safeDifferences(signal) {
+    return request('/api/tageskasse/safe-differences', { signal });
+  },
+  resolveSafeDifference(id, payload) {
+    return request(`/api/tageskasse/safe-differences/${encodeURIComponent(id)}/resolve`, { method:'POST', body:JSON.stringify(payload) });
   },
   latestRolls(signal) {
     return request('/api/tageskasse/safe-counts/latest-rolls', { signal });

@@ -7,11 +7,16 @@ function Metric({ label, value, money = true }) {
   return <div className="rounded-2xl bg-white p-4"><span className="text-xs font-black uppercase text-black/45">{label}</span><strong className="mt-1 block text-xl sm:text-2xl">{money ? formatEuroFromCents(value) : value}</strong></div>;
 }
 
-export default function TagesabschlussV2Finalize({ reportData, calculation, safeCount, closingCount, missingSafeChecks = [], demoMode = false, onFinalize, onBack }) {
+export default function TagesabschlussV2Finalize({ reportData, calculation, safeCount, closingCount, safeTargetCents, openSafeDifference, missingSafeChecks = [], demoMode = false, onFinalize, onBack }) {
   const [firstPin, setFirstPin] = useState('');
   const [secondPin, setSecondPin] = useState('');
   const [reason, setReason] = useState('');
-  const isException = missingSafeChecks.length > 0;
+  const projectedDifference = Number.isInteger(safeTargetCents) && Number.isInteger(calculation.expectedSafeAfterSkimCents)
+    && safeTargetCents !== calculation.expectedSafeAfterSkimCents;
+  const safeDifference = Number.isInteger(safeTargetCents) && safeCount.countedTotalCents !== safeTargetCents;
+  const missingTarget = !Number.isInteger(safeTargetCents);
+  const missingProjection = !Number.isInteger(calculation.expectedSafeAfterSkimCents);
+  const isException = missingSafeChecks.length > 0 || (!demoMode && (safeDifference || projectedDifference || missingProjection || missingTarget || openSafeDifference));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -82,10 +87,13 @@ export default function TagesabschlussV2Finalize({ reportData, calculation, safe
       <Metric label="Tresordifferenz" value={safeCount.differenceCents}/>
     </div>
     <div className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-center font-bold text-amber-950">{demoMode?'Demo: Gebt zwei beliebige unterschiedliche vierstellige Zahlen ein. Sie werden nicht geprüft oder gespeichert.':'Mit euren PINs bestätigt ihr Tagesabrechnung, SafeBag und Tresorzählung.'}</div>
-    {isException&&<section className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
+    {isException&&<section className="mt-5 rounded-2xl border-2 border-red-400 bg-red-50 p-4 text-red-950" role="alert">
       <h4 className="font-black">Ausnahmeabschluss</h4>
-      <p>Fehlende Nachweise: {missingSafeChecks.map((check)=>SAFE_CHECK_LABELS[check]).join(', ')}</p>
-      <label className="mt-3 block font-bold">Warum konnten die Kontrollen nicht nachgeholt werden?
+      {!!missingSafeChecks.length && <p>Fehlende Nachweise: {missingSafeChecks.map((check)=>SAFE_CHECK_LABELS[check]).join(', ')}</p>}
+      {missingTarget && <p>Das verbindliche EuroControl-Soll fehlt.</p>}
+      {missingProjection && <p>Der rechnerische Vergleichsbestand fehlt.</p>}
+      {(safeDifference || projectedDifference || openSafeDifference) && <p>Offene Tresordifferenz. Peter, Alex und Mirko sehen den Fall auf ihrem Dashboard.</p>}
+      <label className="mt-3 block font-bold">Begründung für den Ausnahmeabschluss
         <textarea value={reason} onChange={(event)=>setReason(event.target.value)} maxLength={500} className="mt-2 w-full rounded-xl border bg-white p-3"/>
       </label>
     </section>}

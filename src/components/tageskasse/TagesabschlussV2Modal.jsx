@@ -131,6 +131,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       if (loaded.finalSafeCount && !initialDraft?.state?.finalSafeCount) {
         setFinalSafeCount(loaded.finalSafeCount);
         setPersistedFinalSafeCount(loaded.finalSafeCount);
+        setSafeTargetCents(loaded.finalSafeCount.eurocontrolTotalCents);
+        setSafeTargetInput(loaded.finalSafeCount.eurocontrolTotalCents == null ? '' : String(loaded.finalSafeCount.eurocontrolTotalCents / 100));
       }
       if (!initialDraft && loaded.dailyMetrics) setReportData(loaded.dailyMetrics);
       setStage(loaded.missingSafeChecks?.length ? 'prerequisites' : initialDraft ? 'resume' : loaded.dailyMetrics ? 'safe-access' : 'report');
@@ -268,17 +270,13 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     setActiveProcess('');
   };
 
-  const finishBooking = async () => {
+  const finishBooking = async (unavailable = false) => {
     let checked;
     try { checked=await calculateCash('day-close',calculationPayload); }
     catch(failure){setSafeTargetError(failure.message);return;}
-    const parsed = checked.safeTargetCents;
-    if (!Number.isInteger(parsed)) {
+    const parsed = unavailable === true ? null : checked.safeTargetCents;
+    if (unavailable !== true && !Number.isInteger(parsed)) {
       setSafeTargetError('Bitte Tresor-SOLL eingeben.');
-      return;
-    }
-    if (parsed !== checked.bank.expectedSafeAfterSkimCents) {
-      setSafeTargetError(`Bitte prüfen: Das Backend erwartet ${formatEuroFromCents(checked.bank.expectedSafeAfterSkimCents)}.`);
       return;
     }
     setSafeTargetError('');
@@ -332,6 +330,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         coinRollCounts: finalSafeCount.rollCounts,
         banknoteCounts: finalSafeCount.noteCounts,
         eurocontrolTotalCents: safeTargetCents,
+        eurocontrolUnavailable: safeTargetCents === null,
         counterProofToken: first.proofToken,
         recorderProofToken: second.proofToken,
       });
@@ -364,7 +363,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       if (createdSafeCount) setPersistedFinalSafeCount(savedSafeCount);
       try {
         const current = await loadContext();
-        setDayCloseContext((previous) => ({ ...previous, missingSafeChecks: current.missingSafeChecks }));
+        setDayCloseContext(current);
       } catch {
         // Keep the original error for the operator.
       }
@@ -492,6 +491,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           safeCount={finalSafeCount}
           closingCount={context.closingCount}
           missingSafeChecks={dayCloseContext?.missingSafeChecks}
+          safeTargetCents={safeTargetCents}
+          openSafeDifference={dayCloseContext?.openSafeDifference}
           onFinalize={finalizeV2}
           onBack={()=>{setStage('dashboard');setActiveProcess('');}}
         />}
