@@ -88,10 +88,10 @@ export default function TresorabschlussV2Process({ mode, transferCents, safeTarg
       {SAFE_NOTES.map((item,itemIndex)=>{const index=COIN_ROLLS.length+1+itemIndex;return <div className="min-w-0" key={item.cents} ref={(element)=>{const input=element?.querySelector('input');if(input)inputRefs.current[index]=input;}}><CountInput label={item.label} value={noteCounts[item.cents]} result={result?.banknoteAmountCents?.[item.cents]||0} onChange={(value)=>updateCount(setNoteCounts,item.cents,value)} onEnter={()=>nextRef(index)}/></div>;})}
     </div>
 
-    <div className={`mt-6 rounded-2xl border-2 p-5 ${differenceCents === 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-950' : 'border-amber-400 bg-amber-50 text-amber-950'}`}>
+    <div className={`mt-6 rounded-2xl border-2 p-5 ${differenceCents === 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-950' : 'border-red-400 bg-red-50 text-red-950'}`}>
       <div className="grid gap-4 sm:grid-cols-3">
         <div><span className="text-xs font-black uppercase opacity-50">Gezählt</span><strong className="block text-2xl">{formatEuroFromCents(result.countedTotalCents)}</strong></div>
-        {showTarget && <div><span className="text-xs font-black uppercase opacity-50">EuroControl-SOLL</span><strong className="block text-2xl">{formatEuroFromCents(safeTargetCents)}</strong></div>}
+        {showTarget && <div><span className="text-xs font-black uppercase opacity-50">EuroControl-SOLL</span><strong className="block text-2xl">{safeTargetCents == null ? 'Fehlt' : formatEuroFromCents(safeTargetCents)}</strong></div>}
         {showTarget && <div><span className="text-xs font-black uppercase opacity-50">Differenz</span><strong className="block text-2xl">{Number.isInteger(differenceCents) ? formatEuroFromCents(differenceCents,{signed:true}) : '—'}</strong></div>}
       </div>
     </div>
