@@ -28,7 +28,6 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
   });
   const [selectedIds, setSelectedIds] = useState([]);
   const [receiptTotalInput, setReceiptTotalInput] = useState('');
-  const [onedriveConfirmed, setOnedriveConfirmed] = useState(false);
   const [pin, setPin] = useState('');
   const [secondPin, setSecondPin] = useState('');
   const [error, setError] = useState('');
@@ -49,7 +48,7 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
   const selectedTotalCents = selectedClosings.reduce((sum, closing) => sum + Number(closing.expectedDepositCents || 0), 0);
   const countedTotalCents = receiptBanknoteTotalCents(receipt.banknoteCounts);
   const amountMatches = selectedClosings.length > 0 && selectedTotalCents === receipt.receiptTotalCents;
-  const receiptKey = JSON.stringify({ receipt, onedriveConfirmed });
+  const receiptKey = JSON.stringify(receipt);
   const currentComparison = comparison?.receiptKey === receiptKey ? comparison.result : null;
 
   const photograph = async (event) => {
@@ -101,19 +100,18 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
 
   const toggleClosing = (id) => {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-    setOnedriveConfirmed(false);
   };
 
   const submit = async (event) => {
     event.preventDefault();
     if (busy) return;
-    const errors = validateReceiptReview(receipt, selectedClosings, onedriveConfirmed, { requireClosingMatch: !previewPickup });
+    const errors = validateReceiptReview(receipt, selectedClosings, { requireClosingMatch: !previewPickup });
     if (previewPickup && !currentComparison) {
       if (errors.length) return setError(errors.join(' '));
       setBusy(true);
       setError('');
       try {
-        const result = await previewPickup({ ...receipt, onedriveConfirmed });
+        const result = await previewPickup(receipt);
         setComparison({ receiptKey, result });
       } catch (failure) {
         setError(failure.message);
@@ -132,7 +130,6 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
         branch,
         closingIds: selectedIds,
         ...receipt,
-        onedriveConfirmed: true,
         pin,
         secondPin,
       });
@@ -226,12 +223,6 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
               {amountMatches ? 'Betrag stimmt mit dem Tagesabschluss überein.' : `Ausgewählt: ${formatEuroCents(selectedTotalCents)} · Beleg: ${formatEuroCents(receipt.receiptTotalCents)}`}
             </div>
           </section>}
-
-          <section className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
-            <h3 className="text-xl font-black">Beleg jetzt wie gewohnt einscannen</h3>
-            <p className="mt-1 text-black/65">Speichere den Scan im bisherigen OneDrive-Ordner.</p>
-            <label className="mt-4 flex cursor-pointer items-start gap-3 font-bold"><input type="checkbox" checked={onedriveConfirmed} onChange={(event)=>setOnedriveConfirmed(event.target.checked)} className="mt-0.5 h-6 w-6 accent-[#990000]"/>Ich habe den Beleg in OneDrive gespeichert.</label>
-          </section>
 
           {currentComparison&&<section className={`mt-5 rounded-2xl p-4 ${currentComparison.expectedTotalCents === currentComparison.countedTotalCents?'bg-emerald-100':'bg-amber-100'}`}>
             <h3 className="font-black">Tresorbestand abgleichen</h3>
