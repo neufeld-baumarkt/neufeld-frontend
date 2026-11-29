@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
+import { SAFE_CHECK_LABELS } from '../lib/tagesabschlussV2.mjs';
+
+export default function PendingSafeCountTile({ branch }) {
+  const [pending, setPending] = useState([]);
+
+  useEffect(() => {
+    const connection = new AbortController();
+    let retry;
+    async function connect() {
+      try {
+        await kassenabrechnungApi.watchPending(branch, connection.signal, setPending);
+      } catch {
+        // Keep the last status while the connection is unavailable.
+      }
+      if (!connection.signal.aborted) retry = window.setTimeout(connect, 5_000);
+    }
+    connect();
+    return () => {
+      connection.abort();
+      window.clearTimeout(retry);
+    };
+  }, [branch]);
+
+  if (!pending.length) return null;
+  return <section aria-live="polite" aria-labelledby="pending-safe-count-title" className="w-full min-w-0 max-w-sm overflow-hidden rounded-2xl border border-white/20 bg-[#353232] text-white shadow-xl">
+    <header className="flex items-center gap-2 bg-[#800000] px-4 py-3">
+      <TriangleAlert size={20} aria-hidden="true"/>
+      <h2 id="pending-safe-count-title" className="text-lg font-black">Tresorkontrollen in {branch}</h2>
+    </header>
+    <div className="p-4">
+      <ul className="grid gap-1 text-sm font-bold">
+        {pending.map((check) => <li key={check}>{SAFE_CHECK_LABELS[check]} steht aus</li>)}
+      </ul>
+      <Link to="/tageskasse" className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-white/10 px-3 text-sm font-black hover:bg-white/20">Zur Tageskasse</Link>
+    </div>
+  </section>;
+}

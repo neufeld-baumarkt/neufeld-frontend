@@ -1,3 +1,8 @@
+export const SAFE_CHECK_LABELS = {
+  morning: 'Morgenzählung',
+  handover: 'Tresorübergabe',
+};
+
 export const DAY_CLOSE_V2_PROCESSES = Object.freeze([
   {
     id: 'daily-report',

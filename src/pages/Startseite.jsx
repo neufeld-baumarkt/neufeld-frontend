@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import PushTaskCenter from '../components/tasks/PushTaskCenter';
 import DepositBetaTile from '../components/DepositBetaTile';
 import CoinRollAlertTile from '../components/CoinRollAlertTile';
+import PendingSafeCountTile from '../components/PendingSafeCountTile';
 import CardPaymentsBetaTile from '../components/CardPaymentsBetaTile';
 import { canUsePushTaskPilot, PUSH_TASKS_PAUSED } from '../lib/pushTaskUi.mjs';
 import { canUseCashModule } from '../lib/cashModuleAccess.mjs';
@@ -152,6 +153,7 @@ function Startseite() {
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
         <div className="flex flex-wrap items-start gap-3 empty:hidden">
           <DepositBetaTile />
+          {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} />}
           {rollAlertBranch && <CoinRollAlertTile key={rollAlertBranch} branch={rollAlertBranch} />}
           <CardPaymentsBetaTile />
         </div>
