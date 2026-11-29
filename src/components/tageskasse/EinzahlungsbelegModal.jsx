@@ -18,7 +18,7 @@ const noteLabel = (cents) => `${cents / 100} €`;
 const dateLabel = (value) => value ? new Date(`${value}T12:00:00`).toLocaleDateString('de-DE') : '–';
 const centsInput = (cents) => Number.isInteger(cents) ? (cents / 100).toFixed(2).replace('.', ',') : '';
 
-export default function EinzahlungsbelegModal({ branch, closings = [], onClose, onConfirm, previewPickup, renderPickup, onRestartCount }) {
+export default function EinzahlungsbelegModal({ branch, closings = [], onClose, onConfirm, previewPickup, renderPickup, onRestartCount, initialBlindDayId }) {
   const [stage, setStage] = useState('capture');
   const [previewUrl, setPreviewUrl] = useState('');
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -27,6 +27,7 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
     banknoteCounts: emptyReceiptCounts(), receiptTotalCents: null, ocrConfidence: 0,
   });
   const [selectedIds, setSelectedIds] = useState([]);
+  const [blindDays, setBlindDays] = useState(() => new Set(initialBlindDayId ? [initialBlindDayId] : []));
   const [receiptTotalInput, setReceiptTotalInput] = useState('');
   const [pin, setPin] = useState('');
   const [secondPin, setSecondPin] = useState('');
@@ -48,6 +49,8 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
   const selectedTotalCents = selectedClosings.reduce((sum, closing) => sum + Number(closing.expectedDepositCents || 0), 0);
   const countedTotalCents = receiptBanknoteTotalCents(receipt.banknoteCounts);
   const amountMatches = selectedClosings.length > 0 && selectedTotalCents === receipt.receiptTotalCents;
+  const requiredBlindDays = new Map(selectedClosings.filter((closing) => closing.safeBagPending)
+    .map((closing) => [closing.dayId, closing.businessDate]));
   const receiptKey = JSON.stringify(receipt);
   const currentComparison = comparison?.receiptKey === receiptKey ? comparison.result : null;
 
@@ -120,6 +123,7 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
       }
       return;
     }
+    if ([...requiredBlindDays.keys()].some((id) => !blindDays.has(id))) errors.push('Bitte die Einzahlung ohne Zählung für die betroffenen Tage bestätigen.');
     if (pin.length !== 4 || secondPin.length !== 4) errors.push('Bitte beide persönlichen PINs eingeben.');
     else if (pin === secondPin) errors.push('Es müssen zwei unterschiedliche Personen bestätigen.');
     if (errors.length) return setError(errors.join(' '));
@@ -129,6 +133,7 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
       const result = await onConfirm({
         branch,
         closingIds: selectedIds,
+        blindSafeBagDayIds: [...requiredBlindDays.keys()].filter((id) => blindDays.has(id)),
         ...receipt,
         pin,
         secondPin,
@@ -224,6 +229,17 @@ export default function EinzahlungsbelegModal({ branch, closings = [], onClose, 
             </div>
           </section>}
 
+          {!!requiredBlindDays.size&&<div className="mt-4 space-y-2 rounded-xl bg-amber-50 p-4">
+            {[...requiredBlindDays].map(([id, date]) => <label key={id} className="flex items-start gap-2 font-bold">
+              <input type="checkbox" checked={blindDays.has(id)} onChange={(event) => setBlindDays((current) => {
+                const next = new Set(current);
+                if (event.target.checked) next.add(id);
+                else next.delete(id);
+                return next;
+              })} />
+              {dateLabel(date)} · Einzahlung ohne vorherige SafeBag-Zählung dokumentieren
+            </label>)}
+          </div>}
           {currentComparison&&<section className={`mt-5 rounded-2xl p-4 ${currentComparison.expectedTotalCents === currentComparison.countedTotalCents?'bg-emerald-100':'bg-amber-100'}`}>
             <h3 className="font-black">Tresorbestand abgleichen</h3>
             <p>Gezählt: {formatEuroCents(currentComparison.countedTotalCents)}</p>

@@ -3,12 +3,10 @@ import {
   ArrowRight,
   Banknote,
   Calculator,
-  ClipboardCheck,
   Landmark,
   LockKeyhole,
   MapPin,
   ReceiptText,
-  ScanLine,
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,7 +15,6 @@ import CoinPickupModal from '../components/tageskasse/CoinPickupModal';
 import toast from 'react-hot-toast';
 import KasseneinzaehlModal from '../components/tageskasse/KasseneinzaehlModal';
 import CashControlModal from '../components/tageskasse/CashControlModal';
-import KassensturzModal from '../components/tageskasse/KassensturzModal';
 import KassenabrechnungsModal from '../components/tageskasse/KassenabrechnungsModal';
 import KassenabrechnungsArchiv from '../components/tageskasse/KassenabrechnungsArchiv';
 import TresorzaehlungsModal from '../components/tageskasse/TresorzaehlungsModal';
@@ -47,8 +44,6 @@ const processes = [
     icon: Calculator,
     enabled: true,
   },
-  { id: 'cash-count', label: 'Kassensturz', icon: ScanLine, enabled: true },
-  { id:'cash-control',label:'Tresor / Bar an Bank überprüfen',icon:ClipboardCheck,enabled:true },
   {
     id: 'safe-count',
     label: 'Tresorzählung',
@@ -62,6 +57,7 @@ export default function Tageskassenabrechnung() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const coinPickupOpen = searchParams.get('kleingeld') === 'abholung';
+  const safeBagDayId = searchParams.get('safebag');
   const setCoinPickupOpen = (open) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     if (open) next.set('kleingeld', 'abholung');
@@ -69,8 +65,6 @@ export default function Tageskassenabrechnung() {
     return next;
   }, { replace:true });
   const [openingCountOpen, setOpeningCountOpen] = useState(false);
-  const [cashControlOpen, setCashControlOpen] = useState(false);
-  const [cashCountOpen, setCashCountOpen] = useState(false);
   const [closingOpen, setClosingOpen] = useState(false);
   const [closingPreset, setClosingPreset] = useState(null);
   const [safeCountOpen, setSafeCountOpen] = useState(false);
@@ -83,6 +77,7 @@ export default function Tageskassenabrechnung() {
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [blindReceiptDayId, setBlindReceiptDayId] = useState(null);
   const [activeOpenings, setActiveOpenings] = useState([]);
   const [dayClosingCount, setDayClosingCount] = useState(0);
   const [businessDayStatus, setBusinessDayStatus] = useState('open');
@@ -114,6 +109,20 @@ export default function Tageskassenabrechnung() {
       .catch((error) => toast.error(error.message));
   }, [requiresBranchChoice]);
 
+  function openSafeBag(dayId) {
+    const next = new URLSearchParams(searchParams);
+    if (dayId) next.set('safebag', dayId);
+    else next.delete('safebag');
+    setSearchParams(next, { replace:!dayId });
+  }
+
+  function openReceipt(closing = null) {
+    const pending = closing ?? (receiptClosings.every((item) => item.safeBagPending) ? receiptClosings[0] : null);
+    if (pending?.safeBagPending) return openSafeBag(pending.dayId);
+    setBlindReceiptDayId(null);
+    setReceiptOpen(true);
+  }
+
   const loadReceiptClosings = async () => {
     if (!branch || branch.toLowerCase() === 'alle') return;
     setReceiptLoading(true);
@@ -138,7 +147,7 @@ export default function Tageskassenabrechnung() {
       .then((entries)=>{
         if (!active) return;
         const drafts=Object.fromEntries(entries); setWorkflowDrafts(drafts);
-        if (coinPickupOpen) return;
+        if (coinPickupOpen || safeBagDayId || receiptOpen) return;
         const first=types.find((type)=>drafts[type]);
         if(first==='drawer_opening')setOpeningCountOpen(true);
         if(first==='drawer_closing')setClosingOpen(true);
@@ -146,7 +155,7 @@ export default function Tageskassenabrechnung() {
         if(first==='day_close')setDayCloseV2Open(true);
       }).catch((error)=>{if(active)toast.error(`Entwürfe konnten nicht geprüft werden: ${error.message}`);});
     return ()=>{active=false;};
-  }, [branch, selectedBusinessDate, coinPickupOpen]);
+  }, [branch, selectedBusinessDate, coinPickupOpen, safeBagDayId, receiptOpen]);
 
   const draftProps=(workflowType)=>({
     initialDraft:workflowDrafts[workflowType]||null,
@@ -162,8 +171,6 @@ export default function Tageskassenabrechnung() {
   const openProcess = (process) => {
     if (!process.enabled) return toast('Dieser Prozess wird erst nach der gemeinsamen fachlichen Festlegung freigeschaltet.', { icon: '🔒' });
     if (!branch || branch.toLowerCase() === 'alle') return toast.error('Bitte zuerst eine Filiale für diesen Kassenvorgang auswählen.');
-    if (process.id === 'cash-control') return setCashControlOpen(true);
-    if (process.id === 'cash-count') return setCashCountOpen(true);
     if (businessDayStatus === 'finalized') return toast.error('Dieser Geschäftstag ist bereits vollständig abgeschlossen und Read-only.');
     if (process.id === 'opening-count') return setOpeningCountOpen(true);
     if (process.id === 'closing') { setClosingPreset(null); return setClosingOpen(true); }
@@ -230,7 +237,7 @@ export default function Tageskassenabrechnung() {
             Nacherfassungsmodus: Alle Vorgänge werden verbindlich dem Geschäftstag {displayedBusinessDate} zugeordnet. Der Modus endet automatisch beim Verlassen dieser Seite.
           </div>}
 
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {processes.map((process) => {
               const Icon = process.icon;
               return (
@@ -251,16 +258,16 @@ export default function Tageskassenabrechnung() {
           {branch&&branch.toLowerCase()!=='alle'&&<section className="mt-7 rounded-3xl border border-amber-300/20 bg-white/[.06] p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div><div className="text-xs font-black uppercase tracking-[.2em] text-amber-300/75">Noch nicht archiviert</div><h2 className="mt-1 text-2xl font-black">Einzahlungsbelege fehlen</h2></div>
-              {!!receiptClosings.length&&<button type="button" onClick={()=>setReceiptOpen(true)} className="flex min-h-12 items-center gap-2 rounded-xl bg-amber-400 px-5 font-black text-[#4b1800]"><ReceiptText/>Beleg erfassen</button>}
+              {!!receiptClosings.length&&<button type="button" onClick={()=>openReceipt()} className="flex min-h-12 items-center gap-2 rounded-xl bg-amber-400 px-5 font-black text-[#4b1800]"><ReceiptText/>Beleg erfassen</button>}
             </div>
             {receiptLoading&&<div className="mt-5 rounded-2xl border border-white/10 p-5 text-white/65">Offene Tagesabschlüsse werden geladen …</div>}
             {!receiptLoading&&receiptError&&<div className="mt-5 rounded-2xl border border-red-300/30 bg-red-400/10 p-5 text-red-100">{receiptError}</div>}
             {!receiptLoading&&!receiptError&&!receiptClosings.length&&<div className="mt-5 rounded-2xl border border-dashed border-white/15 p-5 text-center text-white/55">Aktuell fehlt kein Einzahlungsbeleg.</div>}
             {!receiptLoading&&!receiptError&&!!receiptClosings.length&&<div className="mt-5 grid gap-3 md:grid-cols-2">
-              {receiptClosings.map((closing)=><button type="button" key={closing.id} onClick={()=>setReceiptOpen(true)} className="rounded-2xl border border-amber-300/30 bg-white/[.07] p-5 text-left hover:bg-white/[.11]">
+              {receiptClosings.map((closing)=><button type="button" key={closing.id} onClick={()=>openReceipt(closing)} className="rounded-2xl border border-amber-300/30 bg-white/[.07] p-5 text-left hover:bg-white/[.11]">
                 <strong className="block text-xl">Geschäftstag {new Date(`${closing.businessDate}T12:00:00`).toLocaleDateString('de-DE')}</strong>
                 <span className="mt-2 block text-lg font-black text-amber-200">{formatEuroCents(closing.expectedDepositCents)} an Bank</span>
-                <span className="mt-3 block text-sm font-bold text-white/55">Einzahlungsbeleg erfassen →</span>
+                <span className="mt-3 block text-sm font-bold text-white/55">{closing.safeBagPending ? 'SafeBag-Kontrolle offen →' : 'Einzahlungsbeleg erfassen →'}</span>
               </button>)}
             </div>}
           </section>}
@@ -281,8 +288,6 @@ export default function Tageskassenabrechnung() {
           onComplete={async(payload)=>{const saved=await kasseneinzaehlungApi.saveOpeningCount(payload,branch);setArchiveRefreshKey((current)=>current+1);return saved;}}
         />
       )}
-      {cashControlOpen && <CashControlModal branch={branch} businessDate={selectedBusinessDate} onClose={() => setCashControlOpen(false)} />}
-      {cashCountOpen && <KassensturzModal onClose={() => setCashCountOpen(false)} />}
       {closingOpen && (
         <KassenabrechnungsModal
           {...draftProps('drawer_closing')}
@@ -340,9 +345,20 @@ export default function Tageskassenabrechnung() {
         businessDate={selectedBusinessDate}
         onClose={()=>{setCoinPickupOpen(false);setArchiveRefreshKey((current)=>current+1);}}
       />}
+      {branch&&branch.toLowerCase()!=='alle'&&safeBagDayId&&<CashControlModal key={safeBagDayId}
+        branch={branch} businessDate={selectedBusinessDate} bankDayId={safeBagDayId}
+        onClose={()=>openSafeBag(null)}
+        onBankReleased={loadReceiptClosings}
+        onDocumentWithoutCount={(dayId)=>{
+          openSafeBag(null);
+          setBlindReceiptDayId(dayId);
+          setReceiptOpen(true);
+        }}
+      />}
       {receiptOpen&&<EinzahlungsbelegModal
         branch={branch}
         closings={receiptClosings}
+        initialBlindDayId={blindReceiptDayId}
         onClose={()=>setReceiptOpen(false)}
         onConfirm={async(payload)=>{
           const result=await kassenabrechnungApi.confirmDepositReceipt(payload,branch);

@@ -56,8 +56,8 @@ export const kassenabrechnungApi = {
   coinPickupReports(branch) {
     return request('/api/tageskasse/coin-pickups', { cache:'no-store' }, branch);
   },
-  async watchPending(branch, signal, onChange) {
-    const response = await fetch(`${baseUrl()}/api/tageskasse/safe-counts/pending`, {
+  async watchPending(branch, signal, onChange, includeBank = false) {
+    const response = await fetch(`${baseUrl()}/api/tageskasse/safe-counts/pending${includeBank ? '?includeBank=true' : ''}`, {
       headers: { 'X-Cash-Branch': branch, Authorization: `Bearer ${token()}` },
       signal,
     });
