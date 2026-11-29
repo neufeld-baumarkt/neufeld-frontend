@@ -22,3 +22,14 @@
   background-color: #fff;
   color: #000;
 }
+
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+  .dashboard-tiles:not(:empty) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-tiles > :is(section, a) {
+    max-width: none;
+  }
+}
