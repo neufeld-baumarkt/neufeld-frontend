@@ -44,7 +44,7 @@ export default function CashShortcutMenu({ onSelect }) {
       <EllipsisVertical size={22} aria-hidden="true"/>
     </button>
     <ul id="cash-shortcut-actions" hidden={!open}
-      className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-white/15 bg-[#353232] p-1 shadow-xl">
+      className="absolute left-0 top-full z-50 mt-2 w-52 rounded-xl border border-white/15 bg-[#353232] p-1 shadow-xl">
       {actions.map(({ id, label }) => <li key={id}>
         <button type="button" onClick={() => { closeAndFocus(); onSelect(id); }}
           className="min-h-11 w-full rounded-lg px-3 text-left text-sm font-bold text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white">
