@@ -152,7 +152,7 @@ function Startseite() {
       </div>
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
-        <div className="flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
+        <div className="dashboard-tiles flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
           <DepositBetaTile className="" />
           {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} />}
           {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} />}
