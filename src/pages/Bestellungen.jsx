@@ -1,3 +1,4 @@
+import { removeAuthSession } from '../lib/auth';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -77,8 +78,7 @@ export default function Bestellungen() {
   useEffect(() => { fetchLieferanten(); fetchBestellungen(); }, [fetchLieferanten, fetchBestellungen]);
 
   const logout = () => {
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('token');
+    void removeAuthSession();
     navigate('/');
   };
 
