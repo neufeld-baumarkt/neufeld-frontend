@@ -1,4 +1,3 @@
-import { removeAuthSession } from '../lib/auth';
 // src/pages/Reklamationen.jsx
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -428,8 +427,9 @@ export default function Reklamationen() {
   const visiblePages = () => getVisiblePages(currentPage, totalPages);
 
   const handleZurueck = () => { window.location.href = "/start"; };
-  const handleLogout = async () => {
-    await removeAuthSession();
+  const handleLogout = () => {
+    sessionStorage.removeItem("user");
+    sessionStorage.removeItem("token");
     window.location.href = "/";
   };
 

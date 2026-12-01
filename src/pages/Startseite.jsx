@@ -1,4 +1,3 @@
-import { getUser, removeAuthSession } from '../lib/auth';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -8,8 +7,6 @@ import CoinRollAlertTile from '../components/CoinRollAlertTile';
 import SafeDifferenceTile from '../components/SafeDifferenceTile';
 import PendingSafeCountTile from '../components/PendingSafeCountTile';
 import CardPaymentsBetaTile from '../components/CardPaymentsBetaTile';
-import { useDashboardNotifications } from '../lib/useDashboardNotifications';
-import DashboardTestTile from '../components/DashboardTestTile';
 import FullscreenToggle from '../components/FullscreenToggle';
 import { canUsePushTaskPilot, PUSH_TASKS_PAUSED } from '../lib/pushTaskUi.mjs';
 import { canUseCashModule } from '../lib/cashModuleAccess.mjs';
@@ -30,10 +27,14 @@ const menuItems = [
 ];
 
 function Startseite() {
-  const user = getUser() ?? {};
+  let user = null;
+  try {
+    user = JSON.parse(sessionStorage.getItem('user'));
+  } catch (error) {
+    console.warn('❗ Benutzer konnte nicht geladen werden:', error);
+  }
   const assignedBranch = String(user?.filiale || '').trim();
   const rollAlertBranch = assignedBranch && assignedBranch.toLowerCase() !== 'alle' && canUseCashModule(user) ? assignedBranch : null;
-  const notifications = useDashboardNotifications(user, rollAlertBranch || (canUseCashModule(user) ? 'central' : null));
   const displayName = user?.name || 'Unbekannt';
   const visibleMenuItems = menuItems.filter((item) => item.path !== '/tageskassenabrechnung' || canUseCashModule(user));
 
@@ -42,7 +43,8 @@ function Startseite() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    void removeAuthSession();
+    sessionStorage.removeItem('user');
+    sessionStorage.removeItem('token');
     navigate('/');
   };
 
@@ -98,19 +100,6 @@ function Startseite() {
         </button>
         {menuOpen && (
           <div className="absolute right-0 top-full z-50 mt-1 min-w-[160px] rounded bg-white/90 px-2 py-2 text-black shadow backdrop-blur-sm">
-            {notifications.canConfigure && (
-              <>
-                <button
-                  type="button"
-                  disabled={notifications.busy}
-                  onClick={notifications.toggle}
-                  className="min-h-11 w-full rounded px-2 text-left hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800000] disabled:opacity-50"
-                >
-                  {notifications.enabled ? 'Systemmeldungen ausschalten' : 'Systemmeldungen einschalten'}
-                </button>
-                {notifications.error && <p role="alert" className="px-2 py-1 text-sm text-red-800">{notifications.error}</p>}
-              </>
-            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -166,11 +155,10 @@ function Startseite() {
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
         <div className="dashboard-tiles flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
-          <DashboardTestTile key={user.id} user={user} onAlertsChange={notifications.report} />
           <DepositBetaTile className="" />
-          {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} onAlertsChange={notifications.report} />}
-          {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} onAlertsChange={notifications.report} />}
-          {rollAlertBranch && <CoinRollAlertTile key={rollAlertBranch} branch={rollAlertBranch} onAlertsChange={notifications.report} />}
+          {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} />}
+          {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} />}
+          {rollAlertBranch && <CoinRollAlertTile key={rollAlertBranch} branch={rollAlertBranch} />}
           <CardPaymentsBetaTile />
         </div>
         {!PUSH_TASKS_PAUSED && canUsePushTaskPilot(user?.role) && <PushTaskCenter user={user} compact />}

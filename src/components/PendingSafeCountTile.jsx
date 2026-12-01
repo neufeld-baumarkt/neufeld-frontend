@@ -4,20 +4,9 @@ import { Link } from 'react-router-dom';
 import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
 import { SAFE_CHECK_LABELS } from '../lib/tagesabschlussV2.mjs';
 
-export default function PendingSafeCountTile({ branch, onAlertsChange }) {
-  const [status, setStatus] = useState(null);
-  const pending = status?.pending ?? [];
-  const safeBags = status?.safeBags ?? [];
-
-  useEffect(() => {
-    if (!status) return;
-    const tiles = {};
-    if (status.pending.length) {
-      tiles['safe-checks'] = status.pending.map((check) => `${SAFE_CHECK_LABELS[check] || 'Tresorkontrolle'} fehlt`).join(' · ');
-    }
-    if (status.safeBags.length) tiles['safe-bag'] = 'SafeBag-Kontrolle offen';
-    onAlertsChange?.('safeChecks', tiles);
-  }, [status, onAlertsChange]);
+export default function PendingSafeCountTile({ branch }) {
+  const [pending, setPending] = useState([]);
+  const [safeBags, setSafeBags] = useState([]);
 
   useEffect(() => {
     const connection = new AbortController();
@@ -25,7 +14,8 @@ export default function PendingSafeCountTile({ branch, onAlertsChange }) {
     async function connect() {
       try {
         await kassenabrechnungApi.watchPending(branch, connection.signal, (status) => {
-          setStatus({ pending: Array.isArray(status) ? status : (status.pending ?? []), safeBags: status.safeBags ?? [] });
+          setPending(Array.isArray(status) ? status : (status.pending ?? []));
+          setSafeBags(status.safeBags ?? []);
         }, true);
       } catch {
         // Keep the last status while the connection is unavailable.

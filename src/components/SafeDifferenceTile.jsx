@@ -68,14 +68,9 @@ function ResolutionDialog({ entry, onClose }) {
   </dialog>;
 }
 
-export default function SafeDifferenceTile({ onAlertsChange }) {
-  const [status, setStatus] = useState(null);
+export default function SafeDifferenceTile() {
+  const [status, setStatus] = useState({ differences:[], canResolve:false });
   const [selected, setSelected] = useState(null);
-  const differences = status?.differences ?? [];
-
-  useEffect(() => {
-    if (status) onAlertsChange?.('differences', status.differences.length ? { 'safe-difference': 'Tresordifferenz offen' } : {});
-  }, [status, onAlertsChange]);
 
   useEffect(() => {
     const connection = new AbortController();
@@ -110,12 +105,12 @@ export default function SafeDifferenceTile({ onAlertsChange }) {
     if (id) setStatus((current) => ({ ...current, differences:current.differences.filter((entry) => entry.id !== id) }));
   }
 
-  if (!differences.length && !selected) return null;
+  if (!status.differences.length && !selected) return null;
 
   return <>
-    {!!differences.length && <section aria-labelledby="safe-difference-title" aria-live="polite" className="w-full max-w-sm rounded-2xl border-2 border-red-400 bg-red-950 p-4 text-white">
+    {!!status.differences.length && <section aria-labelledby="safe-difference-title" aria-live="polite" className="w-full max-w-sm rounded-2xl border-2 border-red-400 bg-red-950 p-4 text-white">
       <h2 id="safe-difference-title" className="mb-3 flex items-center gap-2 text-lg font-black"><TriangleAlert size={20} aria-hidden="true"/>Tresordifferenz offen</h2>
-      <ul className="grid gap-3">{differences.map((entry) => <li key={entry.id} className="rounded-lg bg-white/10 p-3">
+      <ul className="grid gap-3">{status.differences.map((entry) => <li key={entry.id} className="rounded-lg bg-white/10 p-3">
         <strong className="block">{entry.branch} · {entry.businessDate} · {countLabels[entry.countType]}</strong>
         <p className="text-sm">EuroControl-Soll {entry.targetCents == null ? 'fehlt' : formatEuroFromCents(entry.targetCents)} · Ist {formatEuroFromCents(entry.actualCents)}</p>
         {!!entry.differenceCents && <p className="font-bold">Differenz {formatEuroFromCents(entry.differenceCents)}</p>}
