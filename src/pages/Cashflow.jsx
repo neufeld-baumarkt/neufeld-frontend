@@ -1,4 +1,3 @@
-import { removeAuthSession } from '../lib/auth';
 // src/pages/Cashflow.jsx
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -217,7 +216,8 @@ export default function Cashflow() {
   };
 
   const handleLogout = () => {
-    void removeAuthSession();
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
     navigate('/login');
   };
 

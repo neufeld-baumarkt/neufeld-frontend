@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 
 import App from './App.jsx';
+import { retireDashboardNotifications } from './lib/retireDashboardNotifications.mjs';
 import './index.css';
 
 function AppStartup() {
@@ -14,6 +15,8 @@ function AppStartup() {
 
   return null;
 }
+
+void retireDashboardNotifications();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
