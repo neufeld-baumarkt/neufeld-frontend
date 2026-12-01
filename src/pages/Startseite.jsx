@@ -9,6 +9,7 @@ import SafeDifferenceTile from '../components/SafeDifferenceTile';
 import PendingSafeCountTile from '../components/PendingSafeCountTile';
 import CardPaymentsBetaTile from '../components/CardPaymentsBetaTile';
 import { useDashboardNotifications } from '../lib/useDashboardNotifications';
+import DashboardTestTile from '../components/DashboardTestTile';
 import FullscreenToggle from '../components/FullscreenToggle';
 import { canUsePushTaskPilot, PUSH_TASKS_PAUSED } from '../lib/pushTaskUi.mjs';
 import { canUseCashModule } from '../lib/cashModuleAccess.mjs';
@@ -96,7 +97,7 @@ function Startseite() {
           <span className="hidden sm:inline">Angemeldet als: </span>{displayName}
         </button>
         {menuOpen && (
-          <div className="absolute right-0 z-50 mt-1 min-w-[160px] rounded bg-white/90 px-2 py-2 text-black shadow backdrop-blur-sm">
+          <div className="absolute right-0 top-full z-50 mt-1 min-w-[160px] rounded bg-white/90 px-2 py-2 text-black shadow backdrop-blur-sm">
             {notifications.canConfigure && (
               <>
                 <button
@@ -165,6 +166,7 @@ function Startseite() {
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
         <div className="dashboard-tiles flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
+          <DashboardTestTile key={user.id} user={user} onAlertsChange={notifications.report} />
           <DepositBetaTile className="" />
           {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} onAlertsChange={notifications.report} />}
           {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} onAlertsChange={notifications.report} />}

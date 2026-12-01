@@ -23,7 +23,9 @@ export function useDashboardNotifications(user, branch) {
 
   const sync = useCallback(() => {
     if (!owner) return;
-    const snapshot = branch ? { ...sources.current.values } : { differences: {}, safeChecks: {}, rolls: {} };
+    const snapshot = branch ? { ...sources.current.values } : {
+      differences: {}, safeChecks: {}, rolls: {}, ...sources.current.values,
+    };
     return syncDashboardNotifications(owner, snapshot, {
       scope,
       claim: document.hasFocus(),
@@ -61,5 +63,6 @@ export function useDashboardNotifications(user, branch) {
     }
   }
 
-  return { report, toggle, enabled, busy, error, canConfigure: Boolean(owner && branch && supportsDashboardSystemNotifications()) };
+  const inAhaus = user.filiale?.trim().toLowerCase() === 'ahaus';
+  return { report, toggle, enabled, busy, error, canConfigure: Boolean(owner && (branch || inAhaus) && supportsDashboardSystemNotifications()) };
 }
