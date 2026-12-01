@@ -8,9 +8,63 @@
     <!-- Favicon -->
     <link rel="icon" href="/favicon.ico" type="image/x-icon" />
     <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon" />
+    <meta name="theme-color" content="#171514" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/app-icon-192.png" />
+    <style>
+      html { background: #171514; }
+      .app-startup {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        overflow: auto;
+        box-sizing: border-box;
+        padding: 1rem;
+        color: #f3eee5;
+        background: #171514;
+        text-align: center;
+        font-family: system-ui, sans-serif;
+      }
+      .app-startup h1 { margin: .75rem 0 .25rem; font-size: clamp(1.25rem, 4vw, 2rem); }
+      .app-startup p { margin: .25rem 0; }
+      .app-startup-logo { display: block; width: min(44vw, 37vh, 12rem); height: auto; margin: auto; }
+      .app-startup progress { display: block; width: 7rem; height: .35rem; margin: 1rem auto 0; accent-color: #d8a84e; }
+      .app-startup [hidden] { display: none; }
+      .app-startup a { display: inline-block; padding: .5rem; color: #f3cf87; }
+    </style>
   </head>
   <body>
+    <div class="app-startup" id="app-startup">
+      <div>
+        <img class="app-startup-logo" src="/app-splash.webp" width="640" height="640" alt="" fetchpriority="high" />
+        <h1>Neufeld Baumarkt GmbH</h1>
+        <p>Version 3.0</p>
+        <progress id="app-startup-progress" aria-label="App wird geladen"></progress>
+        <div id="app-startup-error" role="alert" hidden>
+          <p>Die App konnte nicht gestartet werden.</p>
+          <a href="">Seite neu laden</a>
+        </div>
+        <noscript>
+          <style>#app-startup-progress { display: none; }</style>
+          <p>Bitte aktiviere JavaScript, um die App zu starten.</p>
+        </noscript>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      window.addEventListener('error', (event) => {
+        if (!(event instanceof ErrorEvent) &&
+            !(event.target instanceof HTMLScriptElement && event.target.type === 'module')) return;
+        const progress = document.getElementById('app-startup-progress');
+        const message = document.getElementById('app-startup-error');
+        if (progress && message) {
+          progress.hidden = true;
+          message.hidden = false;
+        }
+      }, true);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
