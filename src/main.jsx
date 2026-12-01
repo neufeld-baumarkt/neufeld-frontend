@@ -7,10 +7,19 @@ import { Toaster } from 'react-hot-toast';
 import App from './App.jsx';
 import './index.css';
 
+function AppStartup() {
+  React.useLayoutEffect(() => {
+    document.getElementById('app-startup')?.remove();
+  }, []);
+
+  return null;
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <App />
+      <AppStartup />
 
       {/* Globaler Toaster (muss im Root gemountet sein, sonst erscheinen keine Toasts) */}
       <Toaster
