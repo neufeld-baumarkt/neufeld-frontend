@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 import KasseneinzaehlModal from '../components/tageskasse/KasseneinzaehlModal';
 import CashControlModal from '../components/tageskasse/CashControlModal';
 import CashShortcutMenu from '../components/tageskasse/CashShortcutMenu';
+import FullscreenToggle from '../components/FullscreenToggle';
 import KassensturzModal from '../components/tageskasse/KassensturzModal';
 import KassenabrechnungsModal from '../components/tageskasse/KassenabrechnungsModal';
 import KassenabrechnungsArchiv from '../components/tageskasse/KassenabrechnungsArchiv';
@@ -198,16 +199,19 @@ export default function Tageskassenabrechnung() {
             <span>Startseite</span>
           </button>
 
-          <div className="hidden items-center gap-3 text-right sm:flex">
-            <img
-              src="/Icons/tageskassenabrechnung.png"
-              alt=""
-              className="h-11 w-11 rounded-full object-cover"
-            />
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[.18em] text-white/65">Filialprozess</div>
-              <div className="font-black">Tageskassenabrechnung</div>
+          <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-3 text-right sm:flex">
+              <img
+                src="/Icons/tageskassenabrechnung.png"
+                alt=""
+                className="h-11 w-11 rounded-full object-cover"
+              />
+              <div>
+                <div className="text-xs font-bold uppercase tracking-[.18em] text-white/65">Filialprozess</div>
+                <div className="font-black">Tageskassenabrechnung</div>
+              </div>
             </div>
+            <FullscreenToggle />
           </div>
         </div>
       </header>

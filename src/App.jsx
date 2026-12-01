@@ -1,5 +1,6 @@
 // src/App.jsx
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Routes, Route, Navigate, useMatch } from 'react-router-dom';
 import Login from './pages/Login';
 import Startseite from './pages/Startseite';
 import Forbidden from './pages/Forbidden';
@@ -17,6 +18,25 @@ import PrivateRoute from './lib/PrivateRoute';
 import { PUSH_TASKS_PAUSED } from './lib/pushTaskUi.mjs';
 
 function App() {
+  const start = useMatch('/start');
+  const cashRegister = useMatch('/tageskassenabrechnung');
+  const fullscreenAvailable = Boolean(start || cashRegister);
+
+  useEffect(() => {
+    // Beim Modulwechsel oder bei der Abmeldung bleibt kein App-Vollbild aktiv.
+    const exitAppFullscreen = () => {
+      if (document.fullscreenElement === document.documentElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    };
+
+    if (fullscreenAvailable) return exitAppFullscreen;
+
+    document.addEventListener('fullscreenchange', exitAppFullscreen);
+    exitAppFullscreen();
+    return () => document.removeEventListener('fullscreenchange', exitAppFullscreen);
+  }, [fullscreenAvailable]);
+
   return (
     <Routes>
       {/* Öffentliche Login-Seite */}

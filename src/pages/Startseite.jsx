@@ -7,6 +7,7 @@ import CoinRollAlertTile from '../components/CoinRollAlertTile';
 import SafeDifferenceTile from '../components/SafeDifferenceTile';
 import PendingSafeCountTile from '../components/PendingSafeCountTile';
 import CardPaymentsBetaTile from '../components/CardPaymentsBetaTile';
+import FullscreenToggle from '../components/FullscreenToggle';
 import { canUsePushTaskPilot, PUSH_TASKS_PAUSED } from '../lib/pushTaskUi.mjs';
 import { canUseCashModule } from '../lib/cashModuleAccess.mjs';
 
@@ -87,7 +88,8 @@ function Startseite() {
         by Peter Neufeld
       </div>
 
-      <div className="absolute right-3 top-2 z-30 select-none text-sm font-semibold text-white drop-shadow-[3px_3px_6px_rgba(0,0,0,0.6)] sm:right-10 sm:top-5 sm:text-base">
+      <div className="absolute right-3 top-2 z-30 flex items-center select-none text-sm font-semibold text-white drop-shadow-[3px_3px_6px_rgba(0,0,0,0.6)] sm:right-10 sm:top-5 sm:text-base">
+        <FullscreenToggle />
         <button
           type="button"
           aria-expanded={menuOpen}
