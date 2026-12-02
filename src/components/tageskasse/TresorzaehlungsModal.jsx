@@ -45,6 +45,7 @@ export default function TresorzaehlungsModal({ branch, loadContext, verifyPin, o
   const [context,setContext]=useState(null);
   const [loose,setLoose]=useState(restored.loose||''); const [rolls,setRolls]=useState(restored.rolls||{}); const [notes,setNotes]=useState(restored.notes||{}); const [eurocontrol,setEurocontrol]=useState(restored.eurocontrol||'');
   const [checked,setChecked]=useState(restored.checked||{}); const [pin,setPin]=useState(''); const [firstEmployee,setFirstEmployee]=useState(null);
+  const [pendingHandover, setPendingHandover] = useState(null);
   const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const [result,setResult]=useState(null); const refs=useRef([]);
   const settings=context?.settings || { fixedDrawerCents:50000, littleBerthaCents:100000 };
   const calculationPayload=useMemo(()=>({countType:type||'morning',looseMoney:loose,coinRollCounts:rolls,banknoteCounts:notes,eurocontrolTotal:eurocontrol}),[eurocontrol,loose,notes,rolls,type]);
@@ -60,7 +61,57 @@ export default function TresorzaehlungsModal({ branch, loadContext, verifyPin, o
   const calculateNow=()=>calculateCash('safe-count',calculationPayload);
   const afterCount=async()=>{try{const checked=await calculateNow();if(checked.looseMoneyCents===null)return setError('Bitte gib das lose Geld als gültigen Euro-Betrag ein. Punkt und Komma sind erlaubt.');setError('');setStage('review');}catch(failure){setError(failure.message);}};
   const confirmFirst=async()=>{if(pin.length!==4)return;setBusy(true);setError('');try{const employee=await verifyPin(pin);setFirstEmployee(employee);setPin('');setStage('second-pin');}catch(failure){setError(failure.message);}finally{setBusy(false);}};
-  const submit=async()=>{if(pin.length!==4)return;setBusy(true);setError('');try{await draftSave.flush();const checked=mode==='confirmation'?null:await calculateNow();const second=await verifyPin(pin,{excludeEmployeeId:firstEmployee.id});const pinPayload=type==='handover'?{handoverFromProofToken:firstEmployee.proofToken,handoverToProofToken:second.proofToken}:{counterProofToken:firstEmployee.proofToken,recorderProofToken:second.proofToken};const saved=await onComplete({countType:type,mode,previousEveningCountId:mode==='confirmation'?previous?.id:null,looseMoneyCents:checked?.looseMoneyCents||0,coinRollCounts:rolls,banknoteCounts:notes,...pinPayload});await closeDraft?.('completed',draftSave.revisionRef.current);setResult(saved);setPin('');setStage('complete');}catch(failure){setError(failure.message);}finally{setBusy(false);}};
+  const saveCount = async (payload) => {
+    let saved;
+    try {
+      saved = await onComplete(payload);
+    } catch (failure) {
+      if (failure.code !== 'SAFE_HANDOVER_SUBSTITUTE_CONFIRMATION_REQUIRED') throw failure;
+      setPendingHandover({ payload, message:failure.message });
+      setPin('');
+      return;
+    }
+    setResult(saved);
+    setPin('');
+    setFirstEmployee(null);
+    setPendingHandover(null);
+    setStage('complete');
+    await closeDraft?.('completed', draftSave.revisionRef.current);
+  };
+
+  const submit = async () => {
+    if (pin.length !== 4) return;
+    setBusy(true);
+    setError('');
+    try {
+      await draftSave.flush();
+      const checked = mode === 'confirmation' ? null : await calculateNow();
+      const second = await verifyPin(pin, { excludeEmployeeId:firstEmployee.id });
+      const pinPayload = type === 'handover'
+        ? { handoverFromProofToken:firstEmployee.proofToken, handoverToProofToken:second.proofToken }
+        : { counterProofToken:firstEmployee.proofToken, recorderProofToken:second.proofToken };
+      await saveCount({
+        countType:type, mode, previousEveningCountId:mode === 'confirmation' ? previous?.id : null,
+        looseMoneyCents:checked?.looseMoneyCents || 0, coinRollCounts:rolls, banknoteCounts:notes, ...pinPayload,
+      });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmHandover = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await saveCount({ ...pendingHandover.payload, confirmHandoverSubstitute:true });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const resumeDraft=async()=>{setBusy(true);setError('');try{const payload=await loadContext(type);setContext(payload.context);setPin('');setFirstEmployee(null);setStage(['first-pin','second-pin'].includes(initialDraft.stage)?'review':initialDraft.stage);}catch(failure){setError(failure.message);}finally{setBusy(false);}};
   const discardDraft=async()=>{setBusy(true);setError('');try{await closeDraft?.('discarded',Number(initialDraft.revision));setType('');setMode('full_count');setLoose('');setRolls({});setNotes({});setEurocontrol('');setChecked({});setStage('type');}catch(failure){setError(failure.message);}finally{setBusy(false);}};
   const handoverTarget = context?.handoverTargetCents;
@@ -75,7 +126,24 @@ export default function TresorzaehlungsModal({ branch, loadContext, verifyPin, o
     {stage==='count'&&<div><h3 className="text-2xl font-black">Tresor vollständig zählen</h3><p className="mt-1 text-black/60">Die festen Kassenladen{settings.littleBerthaCents>0?' und Little Bertha sind':' sind'} verbindlicher Festbestand. Gezählt werden loses Geld, Rollen und Scheine.</p><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-white p-4"><span className="text-xs font-black uppercase text-black/45">Kassenladen 1 + 2</span><strong className="block text-xl">{formatEuroFromCents(settings.fixedDrawerCents)}</strong></div>{settings.littleBerthaCents>0&&<div className="rounded-xl bg-white p-4"><span className="text-xs font-black uppercase text-black/45">Little Bertha</span><strong className="block text-xl">{formatEuroFromCents(settings.littleBerthaCents)}</strong></div>}<label className="rounded-xl bg-white p-4 text-xs font-black uppercase text-black/45">Loses Geld<input autoFocus inputMode="decimal" value={loose} onChange={(event)=>setLoose(event.target.value)} onKeyDown={(event)=>{if(event.key==='Enter'){event.preventDefault();refs.current[0]?.focus();}}} placeholder="0,00" className="mt-2 min-h-12 w-full rounded-lg border-2 px-3 text-right text-xl text-black outline-none focus:border-[#800000]"/></label></div><h4 className="mb-3 mt-6 text-lg font-black">Münzrollen in Stück</h4><CountRows items={COIN_ROLLS} counts={rolls} setCounts={setRolls} refs={refs} roll amounts={totals?.rollAmountCents}/><h4 className="mb-3 mt-6 text-lg font-black">Wechselgeldscheine in Stück</h4><CountRows items={SAFE_NOTES} counts={notes} setCounts={setNotes} refs={refs} offset={COIN_ROLLS.length} amounts={totals?.banknoteAmountCents}/><div className="mt-5 rounded-2xl bg-[#800000] p-5 text-white"><span className="text-xs font-black uppercase text-white/65">Aktuell gezählter Gesamtbestand</span><strong className="block text-3xl">{formatEuroFromCents(totals?.countedTotalCents)}</strong></div><button onClick={afterCount} className="mt-5 min-h-12 w-full rounded-xl bg-[#800000] px-5 font-black text-white">Zählung prüfen</button></div>}
     {stage==='review'&&<div><h3 className="text-center text-2xl font-black">Zählung gemeinsam prüfen</h3><p className="mt-2 text-center text-black/60">Nach der PIN-Bestätigung ist dieser Stand unveränderbar.</p><div className="mx-auto mt-5 max-w-2xl"><Summary count={mode==='confirmation'?previous:displayCount}/></div><button onClick={()=>{setPin('');setStage('first-pin');}} className="mx-auto mt-5 block min-h-12 rounded-xl bg-[#800000] px-7 font-black text-white">Mit zwei PINs verbindlich bestätigen</button></div>}
     {stage==='first-pin'&&<div className="mx-auto max-w-xl text-center"><ShieldCheck className="mx-auto text-[#800000]" size={58}/><h3 className="mt-3 text-2xl font-black">{labels.first} bestätigt</h3><p className="mt-2 text-black/60">Die anwesende Person gibt ihren persönlichen PIN selbst ein. Erst danach ermittelt die App den Klarnamen.</p><input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-6 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl text-black caret-[#800000] tracking-[.4em] outline-none focus:border-[#800000]" placeholder="••••"/><button disabled={busy||pin.length!==4} onClick={confirmFirst} className="mt-5 min-h-12 w-full rounded-xl bg-[#800000] font-black text-white disabled:opacity-40">{busy?'PIN wird geprüft …':'Erste Person bestätigen'}</button></div>}
-    {stage==='second-pin'&&<div className="mx-auto max-w-xl text-center"><ShieldCheck className="mx-auto text-[#800000]" size={58}/><h3 className="mt-3 text-2xl font-black">{labels.second} bestätigt</h3><p className="mt-2 text-black/60">Jetzt gibt die zweite, anwesende Person ihren eigenen PIN ein. Derselbe Mitarbeiter ist technisch ausgeschlossen.</p><input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-6 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl text-black caret-[#800000] tracking-[.4em] outline-none focus:border-[#800000]" placeholder="••••"/><button disabled={busy||pin.length!==4} onClick={submit} className="mt-5 min-h-12 w-full rounded-xl bg-[#800000] font-black text-white disabled:opacity-40">{busy?'PIN wird geprüft …':'Tresorzählung verbindlich abschließen'}</button></div>}
-    {stage==='complete'&&result&&<div className="mx-auto max-w-2xl text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-600 text-white"><Check size={46}/></div><h3 className="mt-4 text-3xl font-black">Tresorzählung abgeschlossen</h3><p className="mt-2 text-black/60">Der Datensatz ist gespeichert und kann nur noch gelesen werden.</p><div className="mt-5 text-left"><Summary count={result}/><div className="mt-4 grid gap-3 sm:grid-cols-2">{result.participants?.map((person)=><div key={person.id} className="rounded-xl bg-white p-4"><span className="text-xs font-black uppercase text-black/40">{person.role}</span><strong className="mt-1 block text-lg">{person.name}</strong></div>)}</div></div><button onClick={onClose} className="mt-6 min-h-12 rounded-xl bg-emerald-700 px-8 font-black text-white">Fertig</button></div>}
+    {stage==='second-pin'&&!pendingHandover&&<div className="mx-auto max-w-xl text-center"><ShieldCheck className="mx-auto text-[#800000]" size={58}/><h3 className="mt-3 text-2xl font-black">{labels.second} bestätigt</h3><p className="mt-2 text-black/60">Jetzt gibt die zweite, anwesende Person ihren eigenen PIN ein. Derselbe Mitarbeiter ist technisch ausgeschlossen.</p><input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(event)=>setPin(event.target.value.replace(/\D/g,'').slice(0,4))} className="mt-6 min-h-14 w-full rounded-xl border-2 bg-white px-4 text-center text-3xl text-black caret-[#800000] tracking-[.4em] outline-none focus:border-[#800000]" placeholder="••••"/><button disabled={busy||pin.length!==4} onClick={submit} className="mt-5 min-h-12 w-full rounded-xl bg-[#800000] font-black text-white disabled:opacity-40">{busy?'PIN wird geprüft …':'Tresorzählung verbindlich abschließen'}</button></div>}
+    {stage === 'second-pin' && pendingHandover && (
+      <div className="mx-auto max-w-2xl rounded-xl border border-amber-400 bg-amber-50 p-5 text-amber-950">
+        <h3 className="text-xl font-black">Ersatzübergabe</h3>
+        <p role="alert" className="mt-2">{pendingHandover.message}</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" disabled={busy} onClick={()=>{
+            setPendingHandover(null);
+            setFirstEmployee(null);
+            setError('');
+            setStage('first-pin');
+          }} className="min-h-12 rounded-xl border border-amber-500 px-4 font-bold">PINs neu eingeben</button>
+          <button type="button" disabled={busy} onClick={confirmHandover} className="min-h-12 rounded-xl bg-[#800000] px-4 font-bold text-white">
+            {busy ? 'Übergabe wird gespeichert …' : 'Ersatzübergabe bestätigen'}
+          </button>
+        </div>
+      </div>
+    )}
+    {stage==='complete'&&result&&<div className="mx-auto max-w-2xl text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-600 text-white"><Check size={46}/></div><h3 className="mt-4 text-3xl font-black">Tresorzählung abgeschlossen</h3><p className="mt-2 text-black/60">Der Datensatz ist gespeichert und kann nur noch gelesen werden.</p><div className="mt-5 text-left"><Summary count={result}/>{result.handoverSubstitute&&<p className="mt-4 rounded-xl bg-amber-100 p-4 text-sm font-bold text-amber-950">Ersatzübergabe protokolliert. Die übergebende Person hat bei der Morgenzählung nicht mitgezählt.</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2">{result.participants?.map((person)=><div key={person.id} className="rounded-xl bg-white p-4"><span className="text-xs font-black uppercase text-black/40">{person.role}</span><strong className="mt-1 block text-lg">{person.name}</strong></div>)}</div></div><button onClick={onClose} className="mt-6 min-h-12 rounded-xl bg-emerald-700 px-8 font-black text-white">Fertig</button></div>}
   </div></section></div>;
 }
