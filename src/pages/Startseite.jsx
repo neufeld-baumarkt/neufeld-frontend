@@ -155,13 +155,13 @@ function Startseite() {
       </div>
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
-        <div className="w-full min-w-0 max-w-[24rem]"><DailySalesTile /></div>
-        <div className="dashboard-tiles flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
+        <div className="dashboard-tiles grid max-w-[73.5rem] grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-3 empty:hidden">
+          <div className="w-full min-w-0 max-w-[24rem]"><DailySalesTile /></div>
           <DepositBetaTile className="" />
+          <CardPaymentsBetaTile />
           {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} />}
           {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} />}
           {rollAlertBranch && <CoinRollAlertTile key={rollAlertBranch} branch={rollAlertBranch} />}
-          <CardPaymentsBetaTile />
         </div>
         {!PUSH_TASKS_PAUSED && canUsePushTaskPilot(user?.role) && <PushTaskCenter user={user} compact />}
       </div>
