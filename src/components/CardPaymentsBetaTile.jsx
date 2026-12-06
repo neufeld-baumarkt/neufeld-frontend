@@ -19,24 +19,50 @@ const paymentLabel = { EC_CASH: 'EC', KREDITKARTE: 'Kreditkarten' };
 const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const dateLabel = date => date.split('-').reverse().join('.');
 
+async function watchCardChanges(origin, token, signal, onChange) {
+  const response = await fetch(`${origin}/api/card-payments-beta/changes`, {
+    headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if ([401, 403, 404].includes(response.status)) return false;
+  if (!response.ok || !response.body) throw new Error('Kartenstatus-Liveverbindung');
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || signal.aborted) break;
+      const frames = (buffer + value).split(/\r?\n\r?\n/);
+      buffer = frames.pop();
+      for (const frame of frames) {
+        if (/^event: *(ready|change)\r?$/m.test(frame)) onChange();
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  return true;
+}
+
 export default function CardPaymentsBetaTile() {
   const [week, setWeek] = useState();
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [revision, setRevision] = useState(0);
   const touch = useRef(null);
+  const hasData = Boolean(data);
 
   useEffect(() => {
     const token = getToken();
     const origin = import.meta.env.VITE_API_URL;
     if (!token || !origin) return;
     const query = week ? `?week=${encodeURIComponent(week.start)}` : '';
-    let activeRequest;
-    let available = true;
+    const controller = new AbortController();
     async function refresh() {
-      if (activeRequest || !available) return;
-      const controller = new AbortController();
-      activeRequest = controller;
       try {
         const response = await fetch(`${origin}/api/card-payments-beta${query}`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -45,7 +71,6 @@ export default function CardPaymentsBetaTile() {
         });
         if (controller.signal.aborted) return;
         if ([401, 403, 404].includes(response.status)) {
-          available = false;
           setData(null);
           return;
         }
@@ -57,22 +82,52 @@ export default function CardPaymentsBetaTile() {
         }
       } catch {
         if (!controller.signal.aborted) setError(true);
-      } finally {
-        activeRequest = null;
       }
     }
-
     refresh();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) refresh();
-    }, 60_000);
-    window.addEventListener('focus', refresh);
+    return () => controller.abort();
+  }, [week, revision]);
+
+  useEffect(() => {
+    const token = getToken();
+    const origin = import.meta.env.VITE_API_URL;
+    if (!token || !origin) return;
+    const connection = new AbortController();
+    let updateTimer;
+    let retryTimer;
+    let retryDelay = 3000;
+
+    function scheduleRefresh() {
+      if (updateTimer !== undefined || connection.signal.aborted) return;
+      updateTimer = window.setTimeout(() => {
+        updateTimer = undefined;
+        setRevision(value => value + 1);
+      }, 120);
+    }
+    async function connect() {
+      try {
+        const reconnect = await watchCardChanges(origin, token, connection.signal, () => {
+          retryDelay = 3000;
+          scheduleRefresh();
+        });
+        if (!reconnect) return;
+      } catch {
+        // The last snapshot stays visible. The ready event on reconnect requests a fresh one.
+      }
+      if (connection.signal.aborted) return;
+      retryTimer = window.setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30_000);
+    }
+
+    if (hasData) connect();
+    window.addEventListener('focus', scheduleRefresh);
     return () => {
-      activeRequest?.abort();
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
+      connection.abort();
+      window.clearTimeout(updateTimer);
+      window.clearTimeout(retryTimer);
+      window.removeEventListener('focus', scheduleRefresh);
     };
-  }, [week]);
+  }, [hasData]);
 
   if (!data) return null;
   const changingWeek = week !== undefined && week.start !== data.start;
