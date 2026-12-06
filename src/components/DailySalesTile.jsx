@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
 import BranchSalesDialog from './BranchSalesDialog';
+import DailySalesEntryDialog from './DailySalesEntryDialog';
 import { revenueDeviation, salesDate, salesDay, salesEuro, salesRate } from '../lib/dashboardSales.mjs';
 
 const integers = new Intl.NumberFormat('de-DE');
@@ -19,6 +20,7 @@ export default function DailySalesTile() {
   const [view, setView] = useState(null);
   const [retry, setRetry] = useState(0);
   const [detail, setDetail] = useState(null);
+  const [entryOpen, setEntryOpen] = useState(false);
 
   useEffect(() => {
     let controller;
@@ -55,7 +57,9 @@ export default function DailySalesTile() {
   const today = view?.data?.today;
   const branches = current?.data?.branches ?? [];
   const expected = branches.filter(({ closedHoliday }) => !closedHoliday);
-  const reported = expected.filter(({ metrics }) => metrics !== null);
+  const manualEntry = current?.data?.manualEntry;
+  const reported = expected.filter(({ metrics }) => metrics?.revenueCents != null);
+  const complete = reported.filter(({ metrics }) => metrics.customerCount != null && metrics.averageReceiptCents != null);
   const totalCents = reported.reduce((sum, { metrics }) => sum + metrics.revenueCents, 0);
   const highestRevenueCents = reported.reduce((highest, { metrics }) => Math.max(highest, metrics.revenueCents), 0);
   const comparable = reported.filter(({ previousRevenueCents }) => previousRevenueCents != null);
@@ -104,13 +108,13 @@ export default function DailySalesTile() {
         ) : (
           <>
             <p role="status" className="pb-2 text-center text-xs font-semibold text-white/80">
-              {expected.length ? `${reported.length} von ${expected.length} Filialen gemeldet` : 'Alle Filialen geschlossen'}
+              {expected.length ? `${complete.length} von ${expected.length} Filialen gemeldet` : 'Alle Filialen geschlossen'}
             </p>
             <ul className="divide-y divide-white/15 border-y border-white/15">
               {branches.map(({ id, name, metrics, previousRevenueCents, closedHoliday }) => {
                 const sales = closedHoliday ? null : metrics;
                 const isLeader = highestRevenueCents > 0 && sales?.revenueCents === highestRevenueCents;
-                const rate = sales ? revenueDeviation(sales.revenueCents, previousRevenueCents) : null;
+                const rate = sales?.revenueCents != null ? revenueDeviation(sales.revenueCents, previousRevenueCents) : null;
                 return (
                   <li key={id} className={`border-l-2 ${isLeader ? '!border-l-amber-300 bg-amber-300/10' : '!border-l-transparent'}`}>
                     <button type="button" aria-haspopup="dialog"
@@ -125,12 +129,12 @@ export default function DailySalesTile() {
                         {isLeader && <span className="sr-only">Höchster Umsatz</span>}
                         {sales && (
                           <span className="mt-1 block space-y-0.5 text-xs leading-tight text-white/85">
-                            <span className="block">Kundenanzahl {integers.format(sales.customerCount)}</span>
-                            <span className="block">Ø-Bon {salesEuro.format(sales.averageReceiptCents / 100)}</span>
+                            <span className="block">Kundenanzahl {sales.customerCount == null ? '–' : integers.format(sales.customerCount)}</span>
+                            <span className="block">Ø-Bon {sales.averageReceiptCents == null ? '–' : salesEuro.format(sales.averageReceiptCents / 100)}</span>
                           </span>
                         )}
                       </span>
-                      {sales ? (
+                      {sales?.revenueCents != null ? (
                         <span className="text-right tabular-nums">
                           <span className={`block whitespace-nowrap text-lg font-black sm:text-xl ${isLeader ? 'text-amber-200' : ''}`}>
                             {salesEuro.format(sales.revenueCents / 100)}
@@ -141,7 +145,7 @@ export default function DailySalesTile() {
                         </span>
                       ) : (
                         <span title={closedHoliday} className={`text-right text-sm font-semibold ${closedHoliday ? 'text-white/75' : 'text-amber-100'}`}>
-                          {closedHoliday ? 'Geschlossen · Feiertag' : 'Ausstehend'}
+                          {closedHoliday ? 'Geschlossen · Feiertag' : sales ? 'Umsatz ausstehend' : 'Ausstehend'}
                         </span>
                       )}
                     </button>
@@ -163,8 +167,18 @@ export default function DailySalesTile() {
             </div>
           </>
         ))}
+        {Boolean(manualEntry?.length) && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setEntryOpen(true)}
+            className="mt-3 min-h-11 w-full rounded-lg border border-white/25 px-3 text-sm font-bold hover:bg-white/10">
+            Tageswerte erfassen
+          </button>
+        )}
       </div>
       {detail && <BranchSalesDialog {...detail} onClose={() => setDetail(null)} />}
+      {entryOpen && Boolean(manualEntry?.length) && (
+        <DailySalesEntryDialog branches={manualEntry} businessDate={businessDate} today={today}
+          onSaved={() => setRetry(value => value + 1)} onClose={() => setEntryOpen(false)} />
+      )}
     </section>
   );
 }

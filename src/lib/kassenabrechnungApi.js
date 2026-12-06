@@ -52,6 +52,14 @@ async function watchCashStatus(path, signal, onChange, branch) {
 }
 
 export const kassenabrechnungApi = {
+  manualSales({ branchId, businessDate }, signal) {
+    return request(`/api/tageskasse/dashboard/manual-sales/${encodeURIComponent(branchId)}/${encodeURIComponent(businessDate)}`,
+      { signal, cache: 'no-store' });
+  },
+  saveManualSales({ branchId, businessDate }, payload) {
+    return request(`/api/tageskasse/dashboard/manual-sales/${encodeURIComponent(branchId)}/${encodeURIComponent(businessDate)}`,
+      { method: 'PUT', body: JSON.stringify(payload) });
+  },
   branchSales({ branchId, businessDate, period }, signal) {
     const query = new URLSearchParams({ businessDate, period });
     return request(`/api/tageskasse/dashboard/daily-sales/${encodeURIComponent(branchId)}?${query}`, { signal, cache: 'no-store' });
