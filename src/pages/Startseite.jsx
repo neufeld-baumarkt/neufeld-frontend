@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import PushTaskCenter from '../components/tasks/PushTaskCenter';
 import DepositBetaTile from '../components/DepositBetaTile';
+import DailySalesTile from '../components/DailySalesTile';
 import CoinRollAlertTile from '../components/CoinRollAlertTile';
 import SafeDifferenceTile from '../components/SafeDifferenceTile';
 import PendingSafeCountTile from '../components/PendingSafeCountTile';
@@ -154,6 +155,7 @@ function Startseite() {
       </div>
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
+        <div className="w-full min-w-0 max-w-[24rem]"><DailySalesTile /></div>
         <div className="dashboard-tiles flex flex-wrap items-start gap-3 empty:hidden xl:grid xl:grid-cols-[repeat(3,minmax(0,24rem))]">
           <DepositBetaTile className="" />
           {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} />}
