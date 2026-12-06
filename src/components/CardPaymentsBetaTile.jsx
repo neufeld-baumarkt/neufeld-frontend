@@ -8,9 +8,9 @@ const historical = 'bg-white/5 text-white/80 ring-white/25';
 const status = {
   future: [Minus, 'Ausstehend · Verkaufstag liegt in der Zukunft', historical],
   import_pending: [Clock3, 'In Bearbeitung · Qlik-Werte fehlen', pending],
-  review_pending: [Clock3, 'In Bearbeitung · Qlik-Werte liegen vor, Mirkos Prüfung steht aus', pending],
-  verified: [Check, 'Von Mirko bestätigt', 'bg-emerald-950 text-emerald-200 ring-emerald-400/50'],
-  matched: [Link2, 'Von Mirko bestätigt und mit einer Sammelüberweisung abgeglichen', 'bg-blue-950 text-blue-200 ring-blue-400/60'],
+  review_pending: [Clock3, 'In Bearbeitung · Qlik-Werte liegen vor, Prüfung steht aus', pending],
+  verified: [Check, 'Manuell bestätigt', 'bg-emerald-950 text-emerald-200 ring-emerald-400/50'],
+  matched: [Link2, 'Manuell bestätigt und mit einer Sammelüberweisung abgeglichen', 'bg-blue-950 text-blue-200 ring-blue-400/60'],
   past_import_pending: [CircleHelp, 'Offener früherer Verkaufstag · Qlik-Werte fehlen', historical],
   past_review_pending: [CircleHelp, 'Offener früherer Verkaufstag · Prüfung ausstehend', historical],
 };
@@ -23,38 +23,65 @@ export default function CardPaymentsBetaTile() {
   const [week, setWeek] = useState();
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
-  const [detail, setDetail] = useState('');
+  const [detail, setDetail] = useState(null);
   const touch = useRef(null);
 
   useEffect(() => {
     const token = getToken();
     const origin = import.meta.env.VITE_API_URL;
     if (!token || !origin) return;
-    const controller = new AbortController();
     const query = week ? `?week=${encodeURIComponent(week.start)}` : '';
-    fetch(`${origin}/api/card-payments-beta${query}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-      signal: controller.signal,
-    }).then(async response => {
-      if ([401, 403, 404].includes(response.status)) {
-        if (!controller.signal.aborted) setData(null);
-        return;
+    let activeRequest;
+    let available = true;
+    async function refresh() {
+      if (activeRequest || !available) return;
+      const controller = new AbortController();
+      activeRequest = controller;
+      try {
+        const response = await fetch(`${origin}/api/card-payments-beta${query}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if ([401, 403, 404].includes(response.status)) {
+          available = false;
+          setData(null);
+          return;
+        }
+        if (!response.ok) throw new Error('Kartenstatus');
+        const value = await response.json();
+        if (!controller.signal.aborted) {
+          setData(value);
+          setError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        activeRequest = null;
       }
-      if (!response.ok) throw new Error('Kartenstatus');
-      const value = await response.json();
-      if (!controller.signal.aborted) { setData(value); setError(false); }
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(true);
-    });
-    return () => controller.abort();
+    }
+
+    refresh();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      activeRequest?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
   }, [week]);
 
   if (!data) return null;
-  const loading = !error && week !== undefined && week.start !== data.start;
+  const changingWeek = week !== undefined && week.start !== data.start;
+  const loading = !error && changingWeek;
+  const detailStatus = detail && data.branches.find(item => item.branch === detail.branch)
+    ?.rows.find(row => row.code === detail.code)?.statuses[data.days.indexOf(detail.day)];
   function navigate(target) {
     if (loading) return;
-    setDetail('');
+    setDetail(null);
     setError(false);
     setWeek({ start: target });
   }
@@ -94,15 +121,19 @@ export default function CardPaymentsBetaTile() {
                   return <td key={data.days[index]} className="py-0.5">
                     <button type="button" title={description} aria-label={description}
                       className={`mx-auto inline-flex h-6 w-full max-w-7 items-center justify-center rounded-md ring-1 ring-inset ${classes}`}
-                      onClick={() => setDetail(description)}><Icon size={13} aria-hidden="true" /></button>
+                      onClick={() => setDetail({ branch, code: row.code, day: data.days[index] })}><Icon size={13} aria-hidden="true" /></button>
                   </td>;
                 })}
               </tr>)}
             </tbody>)}
           </table>
         </div>
-        {detail && <p className="mt-2 text-xs" role="status">{detail}</p>}
-        {error && <p className="mt-2 text-xs" role="status">Die angezeigte Woche konnte nicht gewechselt werden.</p>}
+        {detailStatus && <p className="mt-2 text-xs" role="status">
+          {`${detail.branch} · ${paymentLabel[detail.code]} · ${dateLabel(detail.day)} · ${status[detailStatus][1]}`}
+        </p>}
+        {error && <p className="mt-2 text-xs" role="status">
+          {changingWeek ? 'Die angezeigte Woche konnte nicht gewechselt werden.' : 'Der Kartenstatus konnte nicht aktualisiert werden.'}
+        </p>}
         <details className="mt-2 text-xs text-white/80">
           <summary className="cursor-pointer py-1"><Info size={13} className="mr-1 inline" aria-hidden="true" /> Farben und Symbole</summary>
           <ul className="space-y-1 pb-1">
