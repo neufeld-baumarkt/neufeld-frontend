@@ -2,34 +2,40 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
 import { nextSalesEntryDate, salesEuro } from '../lib/dashboardSales.mjs';
-import { germanMoneyToCents } from '../lib/einzahlungsbeleg.mjs';
 
-const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-white/25 bg-[#262323] px-3 text-base text-white [color-scheme:dark] disabled:opacity-65';
-const fields = [
-  { key: 'customerCount', label: 'Kundenanzahl', mode: 'numeric' },
-  { key: 'averageReceiptCents', label: 'Ø-Bon in €', mode: 'decimal' },
-];
+const inputClass = 'min-h-11 w-full rounded-lg border border-white/25 bg-[#262323] px-3 text-base text-white [color-scheme:dark] disabled:opacity-65';
+const displayMoney = cents => cents == null ? '–' : salesEuro.format(cents / 100);
+const storedCustomers = entry => entry.fromClosing.customerCount ?? entry.manual.customerCount;
 
-function formValues(data) {
-  const customers = data.fromClosing.customerCount ?? data.manual.customerCount;
-  const receipt = data.fromClosing.averageReceiptCents ?? data.manual.averageReceiptCents;
+function entryState(date, entries) {
   return {
-    customerCount: customers == null ? '' : String(customers),
-    averageReceiptCents: receipt == null ? '' : (receipt / 100).toFixed(2).replace('.', ','),
+    date, entries,
+    inputs: Object.fromEntries(entries.map(entry => [entry.branchId, String(storedCustomers(entry) ?? '')])),
   };
 }
 
-export default function DailySalesEntryDialog({ branches, businessDate, today, onSaved, onClose }) {
+function previewReceipt(entry, input) {
+  const count = /^\d+$/.test(input.trim()) ? Number(input) : null;
+  if (count === storedCustomers(entry)) return entry.averageReceiptCents;
+  const reported = entry.fromClosing.averageReceiptCents ?? entry.manual.averageReceiptCents;
+  return reported ?? (entry.revenueCents != null && count > 0 && count <= 2147483647
+    ? Math.round(entry.revenueCents / count) : null);
+}
+
+export default function DailySalesEntryDialog({ businessDate, today, onSaved, onClose }) {
   const dialogRef = useRef(null);
-  const [selection, setSelection] = useState({ branchId: branches[0].id, businessDate });
+  const focusFirstCount = useRef(true);
+  const [selectedDate, setSelectedDate] = useState(businessDate);
   const [result, setResult] = useState(null);
+  const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const current = result?.selection === selection ? result : null;
-  const ready = Boolean(current?.entry);
-  const writable = ready && fields.some(({ key }) => current.entry.fromClosing[key] == null);
-  const nextDate = selection.businessDate ? nextSalesEntryDate(selection.businessDate) : null;
+  const current = result?.date === selectedDate ? result : null;
+  const edited = (current?.entries ?? []).filter(entry =>
+    entry.fromClosing.customerCount == null && current.inputs[entry.branchId].trim() !== String(storedCustomers(entry) ?? '')
+  );
+  const nextDate = selectedDate ? nextSalesEntryDate(selectedDate) : null;
   const canAdvance = nextDate !== null && nextDate <= today;
 
   useEffect(() => {
@@ -37,51 +43,57 @@ export default function DailySalesEntryDialog({ branches, businessDate, today, o
   }, []);
 
   useEffect(() => {
-    if (!selection.businessDate) return undefined;
+    if (!selectedDate) return undefined;
     const request = new AbortController();
-    kassenabrechnungApi.manualSales(selection, request.signal).then(entry => {
-      if (!request.signal.aborted) setResult({ selection, entry, form: formValues(entry) });
+    kassenabrechnungApi.manualSalesDay(selectedDate, request.signal).then(({ entries }) => {
+      if (!request.signal.aborted) setResult(entryState(selectedDate, entries));
     }).catch(error => {
-      if (!request.signal.aborted) setResult({ selection, error: error.message });
+      if (!request.signal.aborted) setResult({ date: selectedDate, error: error.message });
     });
     return () => request.abort();
-  }, [selection]);
+  }, [selectedDate, reload]);
 
-  const choose = (key, value) => {
+  useEffect(() => {
+    if (current?.entries && !saving && focusFirstCount.current) {
+      focusFirstCount.current = false;
+      dialogRef.current.querySelector('input[inputmode="numeric"]:enabled')?.focus();
+    }
+  }, [current, saving]);
+
+  const reloadDate = () => {
+    setResult(null);
     setSaveError('');
-    setSelection(previous => ({ ...previous, [key]: value }));
+    setReload(value => value + 1);
   };
 
   const submit = async event => {
     event.preventDefault();
-    if (!writable || saving) return;
+    if (!edited.length || saving) return;
     const advance = event.nativeEvent.submitter?.value === 'next';
-    const values = { revision: current.entry.revision };
-    for (const { key } of fields) {
-      if (current.entry.fromClosing[key] != null) continue;
-      const input = current.form[key].trim();
-      const pattern = key === 'customerCount' ? /^\d+$/ : /^\d+(?:[,.]\d{1,2})?$/;
-      if (input && !pattern.test(input)) {
-        setSaveError(key === 'customerCount' ? 'Bitte gib die Kundenanzahl als ganze Zahl ein.' : 'Bitte gib den Ø-Bon mit höchstens zwei Nachkommastellen ein.');
+    const entries = [];
+    for (const { branchId, branchName, revision } of edited) {
+      const input = current.inputs[branchId].trim();
+      const customerCount = Number(input);
+      if (!/^\d+$/.test(input) || !Number.isInteger(customerCount) || customerCount > 2147483647) {
+        setSaveError(`${branchName} braucht eine gültige Kundenzahl als ganze Zahl.`);
         return;
       }
-      const value = input ? (key === 'customerCount' ? Number(input) : germanMoneyToCents(input)) : null;
-      if (input && (!Number.isInteger(value) || value > 2147483647)) {
-        setSaveError('Der eingegebene Tageswert ist zu groß.');
-        return;
-      }
-      values[key] = value;
+      entries.push({ branchId, revision, customerCount });
     }
 
     setSaving(true);
     setSaveError('');
     setSaved(false);
     try {
-      const entry = await kassenabrechnungApi.saveManualSales(selection, values);
-      setResult({ selection, entry, form: formValues(entry) });
+      const updated = await kassenabrechnungApi.saveManualSalesDay(selectedDate, entries);
+      setResult(entryState(selectedDate, updated.entries));
       setSaved(true);
       onSaved();
-      if (advance && canAdvance) choose('businessDate', nextDate);
+      if (advance && canAdvance) {
+        focusFirstCount.current = true;
+        setResult(null);
+        setSelectedDate(nextDate);
+      }
     } catch (error) {
       setSaveError(error.message);
     } finally {
@@ -104,65 +116,67 @@ export default function DailySalesEntryDialog({ branches, businessDate, today, o
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <form className="space-y-4 p-4" onSubmit={submit}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block min-w-0 text-sm font-bold">
-            Filiale
-            <select className={inputClass} value={selection.branchId} disabled={saving}
-              onChange={event => choose('branchId', Number(event.target.value))}>
-              {branches.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          <label className="block min-w-0 text-sm font-bold">
-            Geschäftstag
-            <input className={inputClass} type="date" required min="0001-01-01" max={today}
-              value={selection.businessDate} disabled={saving} onChange={event => choose('businessDate', event.target.value)} />
-          </label>
-        </div>
+      <form className="space-y-3 p-4" onSubmit={submit}>
+        <label className="block text-sm font-bold">
+          Geschäftstag
+          <input className={`mt-1 ${inputClass}`} type="date" required min="0001-01-01" max={today}
+            value={selectedDate} disabled={saving} onChange={event => {
+              setSaved(false);
+              setSaveError('');
+              setResult(null);
+              setSelectedDate(event.target.value);
+            }} />
+        </label>
 
-        {selection.businessDate && !current && <p role="status" className="text-sm text-white/75">Tageswerte werden geladen …</p>}
+        {selectedDate && !current && <p role="status" className="text-sm text-white/75">Tageswerte werden geladen …</p>}
         {current?.error && (
           <p role="alert" className="text-sm text-amber-100">{current.error}{' '}
-            <button type="button" className="min-h-11 underline" onClick={() => choose('businessDate', selection.businessDate)}>Neu laden</button>
+            <button type="button" className="min-h-11 underline" onClick={reloadDate}>Neu laden</button>
           </p>
         )}
-        {ready && (
-          <>
-            <p className="flex flex-wrap justify-between gap-2 text-sm text-white/85">
-              <span>Tagesumsatz</span>
-              <strong>{current.entry.revenueCents == null ? 'Noch kein Umsatz vorhanden' : salesEuro.format(current.entry.revenueCents / 100)}</strong>
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(({ key, label, mode }) => {
-                const locked = current.entry.fromClosing[key] != null;
+        {current?.entries && (
+          <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className="mb-1 text-sm font-bold">Kundenzahlen</legend>
+            <div className="divide-y divide-white/15">
+              {current.entries.map(entry => {
+                const { branchId, branchName, revenueCents } = entry;
+                const input = current.inputs[branchId];
+                const locked = entry.fromClosing.customerCount != null;
                 return (
-                  <label key={key} className="block min-w-0 text-sm font-bold">
-                    {label}
-                    <input className={inputClass} inputMode={mode} value={current.form[key]} disabled={saving || locked}
+                  <label key={branchId} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-2 py-2">
+                    <span className="min-w-0">
+                      <span className="block font-bold">{branchName}</span>
+                      <span className="block text-xs text-white/80">
+                        Umsatz {displayMoney(revenueCents)} · Ø-Bon {displayMoney(previewReceipt(entry, input))}
+                      </span>
+                      {locked && <span className="block text-xs text-white/75">Aus dem Tagesabschluss</span>}
+                    </span>
+                    <input className={`${inputClass} text-right tabular-nums`} inputMode="numeric" autoComplete="off"
+                      aria-label={`Kundenzahl ${branchName}`} value={input} disabled={saving || locked}
+                      onFocus={event => event.currentTarget.select()}
                       onChange={event => {
                         setSaved(false);
                         setSaveError('');
-                        setResult({ ...current, form: { ...current.form, [key]: event.target.value } });
+                        setResult({ ...current, inputs: { ...current.inputs, [branchId]: event.target.value } });
                       }} />
-                    {locked && <span className="mt-1 block text-xs font-normal text-white/75">Aus dem Tagesabschluss</span>}
                   </label>
                 );
               })}
             </div>
-          </>
+          </fieldset>
         )}
         {saveError && (
           <p role="alert" className="text-sm text-amber-100">{saveError}{' '}
-            <button type="button" className="min-h-11 underline" onClick={() => choose('businessDate', selection.businessDate)}>Neu laden</button>
+            <button type="button" className="min-h-11 underline" onClick={reloadDate}>Neu laden</button>
           </p>
         )}
         {saved && <p role="status" className="text-sm text-green-200">Gespeichert.</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="submit" disabled={!writable || saving} className="min-h-11 rounded-lg bg-[#800000] px-4 font-bold disabled:opacity-40">
+          <button type="submit" disabled={!edited.length || saving} className="min-h-11 rounded-lg bg-[#800000] px-4 font-bold disabled:opacity-40">
             {saving ? 'Speichert …' : 'Speichern'}
           </button>
           {canAdvance && (
-            <button type="submit" value="next" disabled={!writable || saving}
+            <button type="submit" value="next" disabled={!edited.length || saving}
               className="min-h-11 rounded-lg border border-white/25 px-3 text-sm font-bold hover:bg-white/10 disabled:opacity-40">
               Speichern und nächster Tag
             </button>
