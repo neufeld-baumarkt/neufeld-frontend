@@ -101,7 +101,7 @@ export default function DailySalesTile() {
               {branches.map(({ id, name, metrics }) => {
                 const isLeader = highestRevenueCents > 0 && metrics?.revenueCents === highestRevenueCents;
                 return (
-                  <li key={id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-l-2 px-2 py-2.5 ${isLeader ? 'border-l-amber-300 bg-amber-300/10' : 'border-l-transparent'}`}>
+                  <li key={id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-l-2 px-2 py-2.5 ${isLeader ? '!border-l-amber-300 bg-amber-300/10' : '!border-l-transparent'}`}>
                     <div className="min-w-0">
                       <h3 className="break-words text-base font-bold leading-tight">{name}</h3>
                       {isLeader && <p className="mt-0.5 text-xs font-semibold text-amber-200">Höchster Umsatz</p>}
