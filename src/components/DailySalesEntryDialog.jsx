@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
-import { nextSalesEntryDate, salesEuro } from '../lib/dashboardSales.mjs';
+import { salesEuro } from '../lib/dashboardSales.mjs';
 
 const inputClass = 'min-h-11 w-full rounded-lg border border-white/25 bg-[#262323] px-3 text-base text-white [color-scheme:dark] disabled:opacity-65';
 const displayMoney = cents => cents == null ? '–' : salesEuro.format(cents / 100);
 const storedCustomers = entry => entry.fromClosing.customerCount ?? entry.manual.customerCount;
 
-function entryState(date, entries) {
+function entryState(date, { entries, nextBusinessDate }) {
   return {
-    date, entries,
+    date, entries, nextBusinessDate,
     inputs: Object.fromEntries(entries.map(entry => [entry.branchId, String(storedCustomers(entry) ?? '')])),
   };
 }
@@ -35,8 +35,7 @@ export default function DailySalesEntryDialog({ businessDate, today, onSaved, on
   const edited = (current?.entries ?? []).filter(entry =>
     entry.fromClosing.customerCount == null && current.inputs[entry.branchId].trim() !== String(storedCustomers(entry) ?? '')
   );
-  const nextDate = selectedDate ? nextSalesEntryDate(selectedDate) : null;
-  const canAdvance = nextDate !== null && nextDate <= today;
+  const canAdvance = Boolean(current?.nextBusinessDate);
 
   useEffect(() => {
     if (!dialogRef.current.open) dialogRef.current.showModal();
@@ -45,8 +44,8 @@ export default function DailySalesEntryDialog({ businessDate, today, onSaved, on
   useEffect(() => {
     if (!selectedDate) return undefined;
     const request = new AbortController();
-    kassenabrechnungApi.manualSalesDay(selectedDate, request.signal).then(({ entries }) => {
-      if (!request.signal.aborted) setResult(entryState(selectedDate, entries));
+    kassenabrechnungApi.manualSalesDay(selectedDate, request.signal).then(day => {
+      if (!request.signal.aborted) setResult(entryState(selectedDate, day));
     }).catch(error => {
       if (!request.signal.aborted) setResult({ date: selectedDate, error: error.message });
     });
@@ -86,13 +85,13 @@ export default function DailySalesEntryDialog({ businessDate, today, onSaved, on
     setSaved(false);
     try {
       const updated = await kassenabrechnungApi.saveManualSalesDay(selectedDate, entries);
-      setResult(entryState(selectedDate, updated.entries));
+      setResult(entryState(selectedDate, updated));
       setSaved(true);
       onSaved();
-      if (advance && canAdvance) {
+      if (advance && updated.nextBusinessDate) {
         focusFirstCount.current = true;
         setResult(null);
-        setSelectedDate(nextDate);
+        setSelectedDate(updated.nextBusinessDate);
       }
     } catch (error) {
       setSaveError(error.message);
