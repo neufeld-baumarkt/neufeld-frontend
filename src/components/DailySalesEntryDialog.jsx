@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { kassenabrechnungApi } from '../lib/kassenabrechnungApi';
-import { salesDate, salesEuro } from '../lib/dashboardSales.mjs';
+import { nextSalesEntryDate, salesEuro } from '../lib/dashboardSales.mjs';
 import { germanMoneyToCents } from '../lib/einzahlungsbeleg.mjs';
 
 const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-white/25 bg-[#262323] px-3 text-base text-white [color-scheme:dark] disabled:opacity-65';
@@ -19,12 +19,6 @@ function formValues(data) {
   };
 }
 
-function nextDay(businessDate) {
-  const date = salesDate(businessDate);
-  date.setUTCDate(date.getUTCDate() + 1);
-  return date.toISOString().slice(0, 10);
-}
-
 export default function DailySalesEntryDialog({ branches, businessDate, today, onSaved, onClose }) {
   const dialogRef = useRef(null);
   const [selection, setSelection] = useState({ branchId: branches[0].id, businessDate });
@@ -35,6 +29,8 @@ export default function DailySalesEntryDialog({ branches, businessDate, today, o
   const current = result?.selection === selection ? result : null;
   const ready = Boolean(current?.entry);
   const writable = ready && fields.some(({ key }) => current.entry.fromClosing[key] == null);
+  const nextDate = selection.businessDate ? nextSalesEntryDate(selection.businessDate) : null;
+  const canAdvance = nextDate !== null && nextDate <= today;
 
   useEffect(() => {
     if (!dialogRef.current.open) dialogRef.current.showModal();
@@ -85,7 +81,7 @@ export default function DailySalesEntryDialog({ branches, businessDate, today, o
       setResult({ selection, entry, form: formValues(entry) });
       setSaved(true);
       onSaved();
-      if (advance && selection.businessDate < today) choose('businessDate', nextDay(selection.businessDate));
+      if (advance && canAdvance) choose('businessDate', nextDate);
     } catch (error) {
       setSaveError(error.message);
     } finally {
@@ -165,7 +161,7 @@ export default function DailySalesEntryDialog({ branches, businessDate, today, o
           <button type="submit" disabled={!writable || saving} className="min-h-11 rounded-lg bg-[#800000] px-4 font-bold disabled:opacity-40">
             {saving ? 'Speichert …' : 'Speichern'}
           </button>
-          {selection.businessDate < today && (
+          {canAdvance && (
             <button type="submit" value="next" disabled={!writable || saving}
               className="min-h-11 rounded-lg border border-white/25 px-3 text-sm font-bold hover:bg-white/10 disabled:opacity-40">
               Speichern und nächster Tag
