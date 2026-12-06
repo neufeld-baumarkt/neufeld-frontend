@@ -107,9 +107,10 @@ export default function BranchSalesDialog({ branch, businessDate, onClose }) {
             <table className="w-full table-fixed text-sm tabular-nums">
               <thead className="text-xs text-white/80">
                 <tr>
-                  <th scope="col" className="w-[36%] py-2 text-left">{selection.period === 'year' ? 'Monat' : 'Tag'}</th>
-                  <th scope="col" className="w-[32%] py-2 text-right">Umsatz</th>
-                  <th scope="col" className="w-[32%] py-2 text-right">Zum Vorjahr</th>
+                  <th scope="col" className="w-[29%] py-2 text-left">{selection.period === 'year' ? 'Monat' : 'Tag'}</th>
+                  <th scope="col" className="w-[28%] py-2 text-right">Umsatz</th>
+                  <th scope="col" className="w-[19%] py-2 text-right">Ø-Bon</th>
+                  <th scope="col" className="w-[24%] py-2 text-right">Zum Vorjahr</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/15 border-y border-white/15">
@@ -123,6 +124,9 @@ export default function BranchSalesDialog({ branch, businessDate, onClose }) {
                         <span title={row.closedHoliday} className="text-xs font-semibold text-white/75">Geschlossen · Feiertag</span>
                       ) : row.revenueCents === null ? '–' : salesEuro.format(row.revenueCents / 100)}
                     </td>
+                    <td className="break-words py-2.5 pl-1 text-right">
+                      {row.averageReceiptCents == null ? '–' : salesEuro.format(row.averageReceiptCents / 100)}
+                    </td>
                     <td className="py-2.5 pl-1 text-right text-white/65"><Comparison {...row} /></td>
                   </tr>
                 ))}
@@ -133,12 +137,16 @@ export default function BranchSalesDialog({ branch, businessDate, onClose }) {
                   <td className="break-words pt-3 text-right font-black">
                     {data.total.revenueCents === null ? '–' : salesEuro.format(data.total.revenueCents / 100)}
                   </td>
+                  <td className="break-words pt-3 pl-1 text-right font-black">
+                    {data.total.averageReceiptCents == null ? '–' : salesEuro.format(data.total.averageReceiptCents / 100)}
+                  </td>
                   <td className="pt-3 pl-1 text-right text-white/65"><Comparison {...data.total} /></td>
                 </tr>
               </tfoot>
             </table>
             {data.total.comparison && <p className="text-xs text-white/75">Vorjahresvergleich nach Kalenderwoche und Wochentag.</p>}
-            {data.total.revenueCents === null && <p className="text-sm text-white/75">Für diesen Zeitraum liegen keine Meldungen vor.</p>}
+            {data.total.averageReceiptCents != null && <p className="text-xs text-white/75">Ø-Bon für den Zeitraum nach Kundenanzahl gewichtet.</p>}
+            {data.total.revenueCents === null && <p className="text-sm text-white/75">Für diesen Zeitraum liegen keine Tagesumsätze vor.</p>}
           </>
         )}
       </div>
