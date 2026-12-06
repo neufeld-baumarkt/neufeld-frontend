@@ -52,6 +52,10 @@ async function watchCashStatus(path, signal, onChange, branch) {
 }
 
 export const kassenabrechnungApi = {
+  branchSales({ branchId, businessDate, period }, signal) {
+    const query = new URLSearchParams({ businessDate, period });
+    return request(`/api/tageskasse/dashboard/daily-sales/${encodeURIComponent(branchId)}?${query}`, { signal, cache: 'no-store' });
+  },
   dailySales(businessDate, signal) {
     const query = businessDate ? '?' + new URLSearchParams({ businessDate }) : '';
     return request('/api/tageskasse/dashboard/daily-sales' + query, { signal, cache: 'no-store' });
