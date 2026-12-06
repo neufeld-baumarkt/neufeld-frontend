@@ -176,7 +176,7 @@ export default function DailySalesTile() {
       </div>
       {detail && <BranchSalesDialog {...detail} onClose={() => setDetail(null)} />}
       {entryOpen && Boolean(manualEntry?.length) && (
-        <DailySalesEntryDialog branches={manualEntry} businessDate={businessDate} today={today}
+        <DailySalesEntryDialog businessDate={businessDate} today={today}
           onSaved={() => setRetry(value => value + 1)} onClose={() => setEntryOpen(false)} />
       )}
     </section>
