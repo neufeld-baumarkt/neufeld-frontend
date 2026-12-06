@@ -57,6 +57,7 @@ export default function DailySalesTile() {
   const branches = current?.data?.branches ?? [];
   const reported = branches.filter(({ metrics }) => metrics !== null);
   const totalCents = reported.reduce((sum, { metrics }) => sum + metrics.revenueCents, 0);
+  const highestRevenueCents = reported.reduce((highest, { metrics }) => Math.max(highest, metrics.revenueCents), 0);
 
   return (
     <section aria-labelledby="daily-sales-title" className="min-w-0 overflow-hidden rounded-2xl border border-white/20 bg-[#343030] text-white shadow-lg">
@@ -97,24 +98,28 @@ export default function DailySalesTile() {
               {reported.length} von {branches.length} Filialen gemeldet
             </p>
             <ul className="divide-y divide-white/15 border-y border-white/15">
-              {branches.map(({ id, name, metrics }) => (
-                <li key={id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5">
-                  <div className="min-w-0">
-                    <h3 className="break-words text-base font-bold leading-tight">{name}</h3>
-                    {metrics && (
-                      <dl className="mt-1 space-y-0.5 text-xs leading-tight text-white/85">
-                        <div><dt className="inline">Kundenanzahl</dt>{' '}<dd className="inline tabular-nums">{integers.format(metrics.customerCount)}</dd></div>
-                        <div><dt className="inline">Ø-Bon</dt>{' '}<dd className="inline tabular-nums">{euros.format(metrics.averageReceiptCents / 100)}</dd></div>
-                      </dl>
-                    )}
-                  </div>
-                  {metrics ? (
-                    <p className="whitespace-nowrap text-right text-lg font-black tabular-nums sm:text-xl">
-                      {euros.format(metrics.revenueCents / 100)}
-                    </p>
-                  ) : <p className="text-right text-sm font-semibold text-amber-100">Ausstehend</p>}
-                </li>
-              ))}
+              {branches.map(({ id, name, metrics }) => {
+                const isLeader = highestRevenueCents > 0 && metrics?.revenueCents === highestRevenueCents;
+                return (
+                  <li key={id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-l-2 px-2 py-2.5 ${isLeader ? 'border-l-amber-300 bg-amber-300/10' : 'border-l-transparent'}`}>
+                    <div className="min-w-0">
+                      <h3 className="break-words text-base font-bold leading-tight">{name}</h3>
+                      {isLeader && <p className="mt-0.5 text-xs font-semibold text-amber-200">Höchster Umsatz</p>}
+                      {metrics && (
+                        <dl className="mt-1 space-y-0.5 text-xs leading-tight text-white/85">
+                          <div><dt className="inline">Kundenanzahl</dt>{' '}<dd className="inline tabular-nums">{integers.format(metrics.customerCount)}</dd></div>
+                          <div><dt className="inline">Ø-Bon</dt>{' '}<dd className="inline tabular-nums">{euros.format(metrics.averageReceiptCents / 100)}</dd></div>
+                        </dl>
+                      )}
+                    </div>
+                    {metrics ? (
+                      <p className={`whitespace-nowrap text-right text-lg font-black tabular-nums sm:text-xl ${isLeader ? 'text-amber-200' : ''}`}>
+                        {euros.format(metrics.revenueCents / 100)}
+                      </p>
+                    ) : <p className="text-right text-sm font-semibold text-amber-100">Ausstehend</p>}
+                  </li>
+                );
+              })}
             </ul>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 pt-3 font-black">
               <span>{reported.length === branches.length ? 'Gesamt' : 'Bisher gesamt'}</span>
