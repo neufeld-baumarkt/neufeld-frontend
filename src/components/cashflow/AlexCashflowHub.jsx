@@ -8,6 +8,8 @@ import EcCashPreview from '../controlling/EcCashPreview';
 import EcCashModule from '../controlling/EcCashModule';
 import AlexModule3 from '../controlling/AlexModule3';
 import AlexModule3Preview from '../controlling/AlexModule3Preview';
+import AlexModule4 from '../controlling/AlexModule4';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 
 const MODULES = [
   {
@@ -27,8 +29,8 @@ const MODULES = [
   },
   {
     id: 'umsatzplanung',
-    title: 'Umsatzplanung',
-    subtitle: 'In Vorbereitung',
+    title: 'HoRe · Umsatzplanung',
+    subtitle: 'Alex-Modul 4 · Plan und Qlik-Ist',
   },
   {
     id: 'liquiditaet',
@@ -128,6 +130,11 @@ export default function AlexCashflowHub({
                 <EcCashPreview />
               ) : activeModule.id === 'ezAz' ? (
                 <AlexModule3Preview />
+              ) : activeModule.id === 'umsatzplanung' ? (
+                <div className="h-[340px] rounded-xl border border-white/10 bg-black/20 p-5 text-white">
+                  <div className="mb-2 font-bold">Jahresübersicht {jahr}</div>
+                  <div className="text-sm text-white/65">{BRANCH_ORDER.join(' · ')}</div>
+                </div>
               ) : (
                 <div className="h-[340px] rounded-xl border border-white/10 bg-black/20 flex items-center justify-center">
                   <div className="text-center">
@@ -208,9 +215,11 @@ export default function AlexCashflowHub({
               {openModule.id === 'ecCashKreditkarte' && <EcCashModule />}
 
               {openModule.id === 'ezAz' && <AlexModule3 year={jahr} />}
+              {openModule.id === 'umsatzplanung' && <AlexModule4 year={jahr} />}
 
               {openModule.id !== 'einnahmenAusgaben' &&
-                openModule.id !== 'ecCashKreditkarte' && openModule.id !== 'ezAz' && (
+                openModule.id !== 'ecCashKreditkarte' && openModule.id !== 'ezAz' &&
+                openModule.id !== 'umsatzplanung' && (
                   <div className="text-white/60">
                     Dieses Alex-Modul folgt später.
                   </div>
