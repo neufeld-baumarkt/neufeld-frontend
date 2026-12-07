@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import MoneyCell from './MoneyCell';
 
-const BRANCHES = ['Telgte', 'Ahaus', 'Vreden', 'Münster'];
+const BRANCHES = BRANCH_ORDER;
 const MONTHS = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 const STATUS_STYLE = {
   ABGESCHLOSSEN: 'bg-emerald-700 text-white',

@@ -1,5 +1,6 @@
 // src/components/EditReklamationModal.jsx
 import React, { useState, useEffect } from 'react';
+import { BRANCH_ORDER } from '../lib/branchOrder.mjs';
 import axios from 'axios';
 import { Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -13,7 +14,7 @@ const formatDateForInput = (isoString) => {
 };
 
 const fallbackOptions = {
-  filialen: ['Ahaus', 'Münster', 'Telgte', 'Vreden'],
+  filialen: BRANCH_ORDER,
   reklamationsarten: ['Falsche Lieferung', 'Beschädigt', 'Mangelhaft', 'Falsche Menge', 'Sonstiges'],
   lieferanten: [],
   einheiten: ['KG', 'Stück', 'Liter', 'lfdm'],

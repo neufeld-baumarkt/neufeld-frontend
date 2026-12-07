@@ -1,6 +1,7 @@
 // src/components/controlling/EcCashModal.jsx
 
 import { useEffect, useRef, useState } from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import MoneyCell from './MoneyCell';
 import {
   createCellKey,
@@ -30,12 +31,7 @@ function getCurrentMonth() {
   return MONTHS_2026.find((month) => month.value === currentMonthValue) || MONTHS_2026[0];
 }
 
-const BRANCH_COLUMNS = [
-  { key: 'Telgte', label: 'Telgte' },
-  { key: 'Ahaus', label: 'Ahaus' },
-  { key: 'Vreden', label: 'Vreden' },
-  { key: 'Münster', label: 'Münster' },
-];
+const BRANCH_COLUMNS = BRANCH_ORDER.map(branch => ({ key: branch, label: branch }));
 
 const MONEY_COLUMNS_PER_BRANCH = 2;
 const TRANSFER_COLUMN_INDEX = BRANCH_COLUMNS.length * MONEY_COLUMNS_PER_BRANCH;

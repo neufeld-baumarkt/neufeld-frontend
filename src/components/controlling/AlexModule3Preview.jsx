@@ -1,4 +1,6 @@
-const HEADERS = ['Datum', 'Art', 'Telgte', 'Ahaus', 'Vreden', 'Münster'];
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
+
+const HEADERS = ['Datum', 'Art', ...BRANCH_ORDER];
 
 export default function AlexModule3Preview() {
   return <div className="h-[340px] rounded-xl border border-white/10 bg-black/20 p-6">

@@ -1,5 +1,6 @@
 // src/components/budget/BookingModal.jsx
 import React, { useEffect, useMemo, useState } from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
@@ -115,7 +116,7 @@ function typeLabel(typ) {
   return typ || '—';
 }
 
-const DEFAULT_FILIALEN = ['Ahaus', 'Münster', 'Telgte', 'Vreden'];
+const DEFAULT_FILIALEN = BRANCH_ORDER;
 
 export default function BookingModal({
   open,

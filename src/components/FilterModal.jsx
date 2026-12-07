@@ -1,5 +1,6 @@
 // src/components/FilterModal.jsx – Filiale-Filter nur für SuperUser sichtbar
 import React, { useState } from 'react';
+import { BRANCH_ORDER } from '../lib/branchOrder.mjs';
 
 const FilterModal = ({ onClose, onApply, currentFilters }) => {
   const [tempFilters, setTempFilters] = useState(currentFilters || {
@@ -48,10 +49,7 @@ const FilterModal = ({ onClose, onApply, currentFilters }) => {
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg text-black"
               >
                 <option value="Alle">Alle Filialen</option>
-                <option value="Ahaus">Ahaus</option>
-                <option value="Münster">Münster</option>
-                <option value="Telgte">Telgte</option>
-                <option value="Vreden">Vreden</option>
+                {BRANCH_ORDER.map(branch => <option key={branch} value={branch}>{branch}</option>)}
               </select>
             </div>
           ) : (
