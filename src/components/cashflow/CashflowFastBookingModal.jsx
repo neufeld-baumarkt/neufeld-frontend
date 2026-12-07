@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import { calculatePlannedInvoiceAmount } from '../../lib/cashflowUi.mjs';
 
-const FILIALEN = ['Ahaus', 'Münster', 'Telgte', 'Vreden', 'Verwaltung', 'Unternehmen'];
+const FILIALEN = [...BRANCH_ORDER, 'Verwaltung', 'Unternehmen'];
 
 function isValidInput(value) {
   const trimmed = String(value || '').trim();

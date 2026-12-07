@@ -1,3 +1,4 @@
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import { useEffect, useState } from 'react';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -39,7 +40,7 @@ function getStatusLabel(status, isEinnahme) {
   return status || 'angekuendigt';
 }
 
-const FILIALEN = ['Unternehmen', 'Verwaltung', 'Ahaus', 'Münster', 'Telgte', 'Vreden'];
+const FILIALEN = ['Unternehmen', 'Verwaltung', ...BRANCH_ORDER];
 const EINTRAG_TYPEN = ['betrag', 'feiertag'];
 const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const ZAHLUNGSARTEN = [

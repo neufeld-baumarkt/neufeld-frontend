@@ -1,5 +1,7 @@
 // src/components/controlling/EcCashPreview.jsx
 
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
+
 export default function EcCashPreview() {
   return (
     <div className="h-[340px] rounded-xl border border-white/10 bg-black/20 p-6">
@@ -12,14 +14,7 @@ export default function EcCashPreview() {
           <div className="grid grid-cols-[110px_repeat(9,1fr)] text-xs border border-black/30">
             {[
               'Datum',
-              'Telgte IST',
-              'Telgte SOLL',
-              'Ahaus IST',
-              'Ahaus SOLL',
-              'Vreden IST',
-              'Vreden SOLL',
-              'Münster IST',
-              'Münster SOLL',
+              ...BRANCH_ORDER.flatMap(branch => [`${branch} IST`, `${branch} SOLL`]),
               'Gesamt Überweisung',
             ].map((label) => (
               <div

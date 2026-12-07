@@ -1,7 +1,8 @@
 // src/components/budget/FilialePicker.jsx
 import React from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 
-const FILIALEN = ['Ahaus', 'Münster', 'Telgte', 'Vreden'];
+const FILIALEN = BRANCH_ORDER;
 
 export default function FilialePicker({ isSuperUser, filiale, setFiliale }) {
   if (!isSuperUser) return null;

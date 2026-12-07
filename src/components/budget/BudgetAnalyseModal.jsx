@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { BRANCH_ORDER } from '../../lib/branchOrder.mjs';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import BudgetAnalyseKpis from './BudgetAnalyseKpis';
@@ -120,10 +121,7 @@ export default function BudgetAnalyseModal({ isOpen, onClose, children }) {
                 className="px-4 py-2 rounded-lg bg-[#2f3440] text-white border border-white/10"
               >
                 <option className="bg-[#2f3440] text-white" value="Alle">Alle</option>
-                <option className="bg-[#2f3440] text-white" value="Ahaus">Ahaus</option>
-                <option className="bg-[#2f3440] text-white" value="Münster">Münster</option>
-                <option className="bg-[#2f3440] text-white" value="Telgte">Telgte</option>
-                <option className="bg-[#2f3440] text-white" value="Vreden">Vreden</option>
+                {BRANCH_ORDER.map(branch => <option className="bg-[#2f3440] text-white" key={branch} value={branch}>{branch}</option>)}
               </select>
 
               <select
