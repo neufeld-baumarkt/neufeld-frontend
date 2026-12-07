@@ -228,7 +228,13 @@ export default function AlexModule4({ year }) {
           })}</tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-white/65">HoRe prüft alle Verkaufstage bis heute. Sonntage und geschlossene NRW-Feiertage zählen nicht mit. „Nur Qlik“ kennzeichnet abgelaufene Monate mit Qlik-Umsatz ohne Filialabschlüsse. Abweichungen erscheinen für abgelaufene, verifizierte Monate.</p>
+      <p className="mt-2 text-xs text-white/65">
+        HoRe prüft alle Verkaufstage bis heute. Sonntage und geschlossene NRW-Feiertage zählen nicht mit.
+        „Nur Qlik“ kennzeichnet abgelaufene Monate mit Qlik-Umsatz ohne Filialabschlüsse.
+        {current.qlikPlanException
+          ? ' Für 2026 genügt vollständiges Qlik-Ist für die Planabweichung eines abgelaufenen Monats. Der Vorjahresvergleich setzt einen verifizierten Monat voraus.'
+          : ' Planabweichung und Vorjahresvergleich setzen einen abgelaufenen, verifizierten Monat voraus.'}
+      </p>
       <section className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4" aria-label="Monatsdetails">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold">{MONTHS[selectedMonth - 1]} {market && `· ${market}`}</h3>
