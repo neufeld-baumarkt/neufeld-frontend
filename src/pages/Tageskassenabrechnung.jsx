@@ -9,7 +9,7 @@ import {
   ReceiptText,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import CoinPickupModal from '../components/tageskasse/CoinPickupModal';
 import toast from 'react-hot-toast';
@@ -100,6 +100,7 @@ export default function Tageskassenabrechnung() {
   const assignedBranch = String(user.filiale || '').trim();
   const requiresBranchChoice = needsTemporaryCashBranch(user);
   const [branch, setBranch] = useState(requiresBranchChoice ? '' : assignedBranch);
+  const loadDayCloseContext = useCallback(() => kassenabrechnungApi.dayCloseContext(branch, selectedBusinessDate), [branch, selectedBusinessDate]);
   const canBackdate = canSelectHistoricalBusinessDate(user);
   const displayedBusinessDate = formatBusinessDate(selectedBusinessDate);
   const historicalMode = selectedBusinessDate !== currentBusinessDate;
@@ -318,11 +319,12 @@ export default function Tageskassenabrechnung() {
         />
       )}
       {dayCloseV2Open&&<TagesabschlussV2Modal
+        key={`${branch}:${selectedBusinessDate}`}
         {...draftProps('day_close')}
         branch={branch}
         businessDate={selectedBusinessDate}
         calculateCash={(workflow,payload)=>kassenabrechnungApi.calculate(workflow,payload,branch)}
-        loadContext={()=>kassenabrechnungApi.dayCloseContext(branch)}
+        loadContext={loadDayCloseContext}
         verifyPin={(pin,options)=>kasseneinzaehlungApi.verifyPin(pin,{...options,branch})}
         saveDailyMetrics={async()=>{}}
         saveSafeCount={(payload)=>kassenabrechnungApi.saveSafeCount(payload,branch)}

@@ -87,7 +87,8 @@ function ProcessCard({ process, onStart, infoOpen, onToggleInfo }) {
   </div>;
 }
 
-export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onClose, calculateCash, demoMode = false }) {
+export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft: draftAtOpen, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onClose, calculateCash, demoMode = false }) {
+  const [initialDraft] = useState(draftAtOpen);
   const restored = initialDraft?.state || {};
   const [openInfo, setOpenInfo] = useState('');
   const [stage, setStage] = useState(loadContext ? 'loading' : 'report');
@@ -143,7 +144,9 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     });
     return () => { active = false; };
   }, [finalized, initialDraft, loadContext]);
-  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount }),[activeProcess,canOpenDepositSafe,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
+  const dayRevision = dayCloseContext?.dayRevision;
+  const draftNeedsReview = Boolean(initialDraft && restored.dayRevision !== dayRevision);
+  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount,dayRevision }),[activeProcess,canOpenDepositSafe,dayRevision,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
   const draftSave = useWorkflowDraftAutosave({ enabled: !demoMode&&!finalized&&!['loading','load-error','resume','prerequisites'].includes(stage), initialDraft, stage, state: draftState, saveDraft });
   const closeSafely = useCallback(async () => {
     if (draftBusy) return;
@@ -315,7 +318,16 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     if (!verifyPin || !saveSafeCount || !finalizeDay || !dayCloseContext) {
       throw new Error('Der verbindliche Abschluss ist in dieser Vorschau nicht verbunden.');
     }
-    await draftSave.flush();
+    let draftRevision;
+    try {
+      ({ revision: draftRevision } = await draftSave.flush());
+    } catch (failure) {
+      if (failure.status !== 409 || !persistedFinalSafeCount) throw failure;
+      const completed = await finalizeDay({ safeCountId: persistedFinalSafeCount.id });
+      setFinalized(true);
+      onComplete?.(completed);
+      return { report: completed, approvals: completed.approvals };
+    }
     const first = await verifyPin(firstPin);
     const second = await verifyPin(secondPin, { excludeEmployeeId: first.id });
     let savedSafeCount = persistedFinalSafeCount;
@@ -324,6 +336,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       savedSafeCount = await saveSafeCount({
         countType: 'closing',
         dayCloseWorkflow: true,
+        dayRevision,
+        previousSafeCountId: dayCloseContext.finalSafeCount?.id ?? null,
         mode: 'full_count',
         repeatClosingConfirmed: Boolean(dayCloseContext.finalSafeCount),
         looseMoneyCents: finalSafeCount.looseMoneyCents,
@@ -339,6 +353,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     let finalized;
     try {
       finalized = await finalizeDay({
+        dayRevision,
+        draftRevision,
         safeCountId: savedSafeCount.id,
         closeException,
         eurocontrolCashTotalCents: reportData.eurocontrolBankCents,
@@ -361,12 +377,6 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       });
     } catch (failure) {
       if (createdSafeCount) setPersistedFinalSafeCount(savedSafeCount);
-      try {
-        const current = await loadContext();
-        setDayCloseContext(current);
-      } catch {
-        // Keep the original error for the operator.
-      }
       throw failure;
     }
     const approvals = [{ id: first.id, name: first.name }, { id: second.id, name: second.name }];
@@ -423,11 +433,25 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         </div>}
         {stage==='resume'&&<WorkflowDraftResume
           title="Tagesabschluss"
-          description={activeProcess||'angefangener Ablauf'}
+          description={draftNeedsReview ? 'Die Abrechnungsdaten haben sich geändert. Bitte prüft die Tageswerte und bestätigt die Abschlussschritte erneut.' : activeProcess || 'angefangener Ablauf'}
           savedAt={initialDraft.savedAt}
           busy={draftBusy}
           onDiscard={discardDraft}
-          onContinue={()=>setStage(initialDraft.stage)}
+          onContinue={() => {
+            if (!draftNeedsReview) {
+              setStage(initialDraft.stage);
+              return;
+            }
+            setReportData(null);
+            setCanOpenDepositSafe(null);
+            setActiveProcess('');
+            setLocalProcessStates({});
+            setSafeTargetInput('');
+            setSafeTargetCents(null);
+            setFinalSafeCount(null);
+            setPersistedFinalSafeCount(null);
+            setStage('report');
+          }}
         />}
 
         {stage==='report'&&<form onSubmit={submitReport} className="mx-auto max-w-3xl">

@@ -14,12 +14,19 @@ async function request(path, options = {}, branch = '') {
       ...(activeCashBusinessDate() ? { 'X-Cash-Business-Date': activeCashBusinessDate() } : {}),
       ...(options.headers || {}),
     },
+  }).catch((error) => {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+    throw new Error('Der Server ist nicht erreichbar. Bitte prüft die Verbindung und versucht es erneut.', { cause: error });
   });
-  const payload = await response.json().catch(() => ({}));
+  const payload = await response.json().catch((error) => {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+    if (response.ok) throw new Error('Die Serverbestätigung konnte nicht gelesen werden. Bitte prüft die Verbindung und versucht es erneut.', { cause: error });
+    return null;
+  });
   if (!response.ok) {
-    const error = new Error(payload.message || 'Die Kassenabrechnung konnte nicht verarbeitet werden.');
+    const error = new Error(payload?.message || 'Die Kassenabrechnung konnte nicht verarbeitet werden.');
     error.status = response.status;
-    error.code = payload.code || null;
+    error.code = payload?.code || null;
     throw error;
   }
   return payload;
@@ -178,8 +185,9 @@ export const kassenabrechnungApi = {
     }, branch);
     return response.safeCount;
   },
-  async dayCloseContext(branch) {
-    const response = await request('/api/tageskasse/day-close/context', {}, branch);
+  async dayCloseContext(branch, businessDate) {
+    const options = businessDate ? { headers: { 'X-Cash-Business-Date': businessDate } } : {};
+    const response = await request('/api/tageskasse/day-close/context', options, branch);
     return response.context;
   },
   async finalizeDay(payload, branch) {
