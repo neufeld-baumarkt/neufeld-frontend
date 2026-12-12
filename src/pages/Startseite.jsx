@@ -1,5 +1,6 @@
 import { logout } from '../lib/auth';
 import React, { useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import PushTaskCenter from '../components/tasks/PushTaskCenter';
@@ -26,6 +27,7 @@ const menuItems = [
   },
   { label: 'Technikstörungen', path: '/stoerungen', image: '/Icons/technik.png', alt: 'Technik' },
   { label: 'Materialshop', path: '/materialshop', image: '/Icons/materialshop.png', alt: 'Materialshop' },
+  { label: 'Admin-Konsole', path: '/admin', adminOnly: true },
 ];
 
 function Startseite() {
@@ -38,7 +40,10 @@ function Startseite() {
   const assignedBranch = String(user?.filiale || '').trim();
   const rollAlertBranch = assignedBranch && assignedBranch.toLowerCase() !== 'alle' && canUseCashModule(user) ? assignedBranch : null;
   const displayName = user?.name || 'Unbekannt';
-  const visibleMenuItems = menuItems.filter((item) => item.path !== '/tageskassenabrechnung' || canUseCashModule(user));
+  const visibleMenuItems = menuItems.filter((item) =>
+    (!item.adminOnly || user?.role === 'Admin') &&
+    (item.path !== '/tageskassenabrechnung' || canUseCashModule(user))
+  );
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuGridOpen, setMenuGridOpen] = useState(false);
@@ -55,6 +60,7 @@ function Startseite() {
     '/bestellungen',
     '/cashflow',
     '/tageskassenabrechnung',
+    '/admin',
   ]);
 
   const handleNavigate = (path) => {
@@ -147,7 +153,11 @@ function Startseite() {
               onClick={() => handleNavigate(item.path)}
               className="group flex min-h-12 w-full cursor-pointer items-center rounded-lg px-2 text-left hover:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800000] lg:min-h-0 lg:px-0 lg:hover:bg-transparent"
             >
-              <img src={item.image} alt={item.alt} className="mr-3 h-9 w-9 shrink-0 rounded-full object-cover lg:mr-2 lg:h-8 lg:w-8" />
+              {item.image ? (
+                <img src={item.image} alt={item.alt} className="mr-3 h-9 w-9 shrink-0 rounded-full object-cover lg:mr-2 lg:h-8 lg:w-8" />
+              ) : (
+                <ShieldCheck aria-hidden="true" className="mr-3 h-9 w-9 shrink-0 p-1.5 text-[#800000] lg:mr-2 lg:h-8 lg:w-8" />
+              )}
               <span className="text-base font-semibold transition group-hover:text-[#800000]">{item.label}</span>
             </button>
           ))}
