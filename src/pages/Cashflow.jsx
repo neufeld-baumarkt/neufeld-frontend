@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AlexCashflowHub from '../components/cashflow/AlexCashflowHub';
+import { logout } from '../lib/auth';
 
 function getIsoWeekYear(date = new Date()) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -216,8 +217,7 @@ export default function Cashflow() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('user');
+    logout();
     navigate('/login');
   };
 

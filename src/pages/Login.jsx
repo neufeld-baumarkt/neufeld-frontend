@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getInstallationKey, saveAuthSession } from '../lib/auth';
 
 export default function Login() {
   const [name, setName] = useState('');
@@ -7,6 +8,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [result, setResult] = useState(null);
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -15,7 +17,11 @@ export default function Login() {
       const res = await fetch(import.meta.env.VITE_API_URL + '/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, password }),
+        body: JSON.stringify({
+          name, password,
+          installationKey: getInstallationKey(),
+          isPwa: window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+        }),
       });
 
       const data = await res.json();
@@ -31,10 +37,7 @@ export default function Login() {
         filiale: data.filiale
       };
 
-      sessionStorage.setItem('token', data.token);
-      sessionStorage.setItem('user', JSON.stringify(userData));
-
-      console.log('Login erfolgreich:', userData);
+      saveAuthSession(data.token, userData, data.deviceSession);
 
       navigate('/start');
     } catch (err) {
@@ -132,6 +135,12 @@ export default function Login() {
               </button>
             </div>
           </div>
+
+          {(state?.reason === 'inactive' || state?.reason === 'ended') && (
+            <p className="text-center text-sm font-semibold" role="status">
+              {state.reason === 'inactive' ? 'Du wurdest wegen Inaktivität abgemeldet.' : 'Deine Sitzung wurde beendet. Bitte melde dich erneut an.'}
+            </p>
+          )}
 
           {result && (
             <div className="text-center text-sm text-red-600 font-semibold">

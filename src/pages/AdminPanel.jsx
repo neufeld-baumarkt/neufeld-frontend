@@ -1,4 +1,6 @@
+import DeviceSessionManagement from '../components/admin/DeviceSessionManagement';
 import React, { useState } from 'react';
+import { getToken } from '../lib/auth';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import EmployeePinManagement from '../components/admin/EmployeePinManagement';
@@ -6,6 +8,34 @@ import EmployeePinManagement from '../components/admin/EmployeePinManagement';
 function AdminPanel() {
   const navigate = useNavigate();
   const [employeePinsOpen, setEmployeePinsOpen] = useState(false);
+
+  const [deviceSessions, setDeviceSessions] = useState(null);
+  const [deviceSessionsLoading, setDeviceSessionsLoading] = useState(false);
+  const [deviceSessionsError, setDeviceSessionsError] = useState('');
+
+  async function deviceRequest(path, method = 'GET', body) {
+    const response = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${getToken()}`, ...(body && { 'Content-Type': 'application/json' }) },
+      body: body && JSON.stringify(body),
+    });
+    if (response.status === 204) return null;
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message || 'Gerätesitzungen konnten nicht geladen werden.');
+    return payload;
+  }
+
+  async function loadDeviceSessions() {
+    setDeviceSessionsLoading(true);
+    setDeviceSessionsError('');
+    try {
+      setDeviceSessions(await deviceRequest('/api/admin/device-sessions'));
+    } catch (error) {
+      setDeviceSessionsError(error.message);
+    } finally {
+      setDeviceSessionsLoading(false);
+    }
+  }
 
   let user = null;
   try {
@@ -138,6 +168,15 @@ function AdminPanel() {
           <Gauge label="Render RAM" value={52} subLabel="Simulation" />
           <Gauge label="Synology Load" value={41} subLabel="Simulation" />
           <Gauge label="DB Pressure" value={18} subLabel="Simulation" />
+        </div>
+
+        <div className="mb-5">
+          <button type="button" onClick={loadDeviceSessions} disabled={deviceSessionsLoading}
+            className="mb-3 rounded-xl border border-white/25 px-4 py-2 font-bold text-white disabled:opacity-40">
+            {deviceSessionsLoading ? 'Gerätesitzungen werden geladen…' : deviceSessions ? 'Gerätesitzungen aktualisieren' : 'Gerätesitzungen anzeigen'}
+          </button>
+          {deviceSessionsError && <p role="alert" className="text-red-300">{deviceSessionsError}</p>}
+          {deviceSessions && <DeviceSessionManagement data={deviceSessions} mutate={deviceRequest} reload={loadDeviceSessions} />}
         </div>
 
         <div className="grid grid-cols-3 gap-5">

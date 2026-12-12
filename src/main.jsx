@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 
 import App from './App.jsx';
+import InactivityGuard from './components/InactivityGuard.jsx';
 import { retireDashboardNotifications } from './lib/retireDashboardNotifications.mjs';
 import './index.css';
 
@@ -23,6 +24,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <App />
       <AppStartup />
+      <InactivityGuard />
 
       {/* Globaler Toaster (muss im Root gemountet sein, sonst erscheinen keine Toasts) */}
       <Toaster

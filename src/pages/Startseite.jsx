@@ -1,3 +1,4 @@
+import { logout } from '../lib/auth';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -44,8 +45,7 @@ function Startseite() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('token');
+    logout();
     navigate('/');
   };
 

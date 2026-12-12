@@ -6,6 +6,7 @@ import BestellModalMellerud from '../components/bestellungen/BestellModalMelleru
 import BestellungDetailModal from '../components/bestellungen/BestellungDetailModal';
 import MellerudArtikelManagerModal from '../components/bestellungen/MellerudArtikelManagerModal';
 import { canManageMellerudArticleMaster, normalizeSupplierCode } from '../lib/orderUi.mjs';
+import { logout } from '../lib/auth';
 
 const money = (value) => {
   const number = Number(value);
@@ -77,8 +78,7 @@ export default function Bestellungen() {
   useEffect(() => { fetchLieferanten(); fetchBestellungen(); }, [fetchLieferanten, fetchBestellungen]);
 
   const logout = () => {
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('token');
+    logout();
     navigate('/');
   };
 

@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { logout } from '../lib/auth';
 import CreateReklamationModal from '../components/CreateReklamationModal';
 import EditReklamationModal from '../components/EditReklamationModal';
 import FilterModal from '../components/FilterModal';
@@ -428,8 +429,7 @@ export default function Reklamationen() {
 
   const handleZurueck = () => { window.location.href = "/start"; };
   const handleLogout = () => {
-    sessionStorage.removeItem("user");
-    sessionStorage.removeItem("token");
+    logout();
     window.location.href = "/";
   };
 
