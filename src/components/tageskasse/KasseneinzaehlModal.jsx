@@ -56,7 +56,7 @@ function FirstUsePinStep({ employees, employeeId, setEmployeeId, newPin, setNewP
   return <div className="mx-auto max-w-lg">
     <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500 text-[#321b00]"><KeyRound size={32}/></div>
     <h3 className="mt-5 text-center text-2xl font-black">Persönlichen PIN festlegen</h3>
-    <p className="mt-2 text-center text-black/60">0000 ist nur für den ersten Gebrauch. Wähle deinen Namen und vergib jetzt deinen eigenen vierstelligen PIN.</p>
+    <p className="mt-2 text-center text-black/60">Wähle deinen Namen, wenn du zum ersten Mal einen persönlichen PIN vergibst oder dein PIN zurückgesetzt wurde.</p>
     <form onSubmit={onSubmit} className="mt-6 space-y-4">
       <label className="block text-sm font-bold">Wer bist du?
         <select value={employeeId} onChange={(event)=>setEmployeeId(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border-2 border-black/15 bg-white px-3 outline-none focus:border-[#800000]">
@@ -178,7 +178,7 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
       if (needsPersonalPinSetup(pin)) {
         if (!loadFirstUseCandidates || !activatePin) throw new Error('Die Erst-PIN-Einrichtung ist noch nicht verfügbar.');
         const candidates = await loadFirstUseCandidates({ branch });
-        if (!candidates.length) throw new Error('Für diese Filiale wartet kein Mitarbeiter auf die Erst-PIN-Einrichtung.');
+        if (!candidates.length) throw new Error('Aktuell wartet kein aktiver Mitarbeiter auf die PIN-Vergabe.');
         setFirstUseEmployees(candidates);
         setFirstUseEmployeeId('');
         setNewPin('');
@@ -244,6 +244,17 @@ export default function KasseneinzaehlModal({ branch, businessDate, initialDraft
       }
     } catch (failure) {
       setError(failure.message);
+      if (failure.code === 'PIN_SETUP_UNAVAILABLE') {
+        setFirstUseEmployeeId('');
+        setNewPin('');
+        setConfirmPin('');
+        const candidates = await loadFirstUseCandidates({ branch }).catch(() => []);
+        setFirstUseEmployees(candidates);
+        if (!candidates.length) {
+          setPin('');
+          setStage(firstUseSecondPerson ? 'second-pin' : 'pin');
+        }
+      }
     } finally {
       setBusy(false);
     }

@@ -42,6 +42,12 @@ export const employeePinApi = {
       method: 'POST',
     });
   },
+  setStatus(employeeId, active) {
+    return request(`/api/filiale-pins/${encodeURIComponent(employeeId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: active }),
+    });
+  },
   async verify(pin, { excludeEmployeeId } = {}) {
     const payload = await request('/api/filiale-pins/verify', {
       method: 'POST',
