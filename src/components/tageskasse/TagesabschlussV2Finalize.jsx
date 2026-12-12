@@ -7,7 +7,7 @@ function Metric({ label, value, money = true }) {
   return <div className="rounded-2xl bg-white p-4"><span className="text-xs font-black uppercase text-black/45">{label}</span><strong className="mt-1 block text-xl sm:text-2xl">{money ? formatEuroFromCents(value) : value}</strong></div>;
 }
 
-export default function TagesabschlussV2Finalize({ reportData, calculation, safeCount, closingCount, safeTargetCents, openSafeDifference, missingSafeChecks = [], demoMode = false, deferredSafeAccess, safeBagAvailable, directSafeBagAccess, reason, onReasonChange, onSubmittingChange, onSafeBagControl, onFinalize, onBack }) {
+export default function TagesabschlussV2Finalize({ reportData, calculation, safeCount, closingCount, safeTargetCents, openSafeDifference, missingSafeChecks = [], demoMode = false, guidedClose, safeBagStatus, reason, onReasonChange, onSubmittingChange, onFinalize, onBack }) {
   const [firstPin, setFirstPin] = useState('');
   const [secondPin, setSecondPin] = useState('');
   const projectedDifference = Number.isInteger(safeTargetCents) && Number.isInteger(calculation.expectedSafeAfterSkimCents)
@@ -19,7 +19,6 @@ export default function TagesabschlussV2Finalize({ reportData, calculation, safe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-  const [controlError, setControlError] = useState('');
   const submittingRef = useRef(false);
 
   const submit = async () => {
@@ -71,16 +70,10 @@ export default function TagesabschlussV2Finalize({ reportData, calculation, safe
       <Metric label="Bestätigt von" value={result.approvals.map((person)=>person.name).join(' · ')} money={false}/>
       <Metric label="Status" value={demoMode?'Demo · nicht gespeichert':'Verbindlich · Read-only'} money={false}/>
     </div>
-    {deferredSafeAccess && (safeBagAvailable ? <section className="mt-6 rounded-2xl bg-white p-5 text-left">
-      <h4 className="text-xl font-black">{directSafeBagAccess ? 'SafeBag zählen' : 'Einwurftresor öffnen und SafeBag zählen'}</h4>
-      <p className="mt-2">{directSafeBagAccess ? 'Nehmt den SafeBag für diesen Geschäftstag und zählt die Scheine.' : 'Sobald das Zeitschloss freigibt, gebt den zweiten PIN am Einwurftresor ein und öffnet ihn.'}</p>
-      {onSafeBagControl&&<button type="button" onClick={async()=>{setControlError('');try { await onSafeBagControl(); } catch(failure) { setControlError(failure.message); }}} className="mt-4 min-h-12 rounded-xl bg-[#800000] px-4 font-black text-white">SafeBag jetzt kontrollieren</button>}
-      {controlError&&<p role="alert" className="mt-3 font-bold text-red-800">{controlError}</p>}
-      {!demoMode&&<p className="mt-3 text-sm text-black/65">{directSafeBagAccess ? 'Falls die Zählung nicht möglich ist, bleibt' : 'Falls ihr den Einwurftresor doch nicht öffnen könnt, bleibt'} die SafeBag-Kontrolle unter „Fehlende Belege“ offen. Schließt die geöffneten Tresore.</p>}
-    </section> : <section className="mt-6 rounded-2xl bg-white p-5">
-      {!demoMode&&<p>Die SafeBag-Kontrolle bleibt unter „Fehlende Belege“ offen.</p>}
-      <p className="mt-2 font-black">Schließt die geöffneten Tresore. Schönen Feierabend!</p>
-    </section>)}
+    {guidedClose&&<section className="mt-6 rounded-2xl bg-white p-5">
+      {!demoMode&&safeBagStatus==='pending'&&<p>Die SafeBag-Kontrolle bleibt unter „Fehlende Belege“ offen.</p>}
+      <p className="font-black">Schließt die geöffneten Tresore. Schönen Feierabend!</p>
+    </section>}
   </div>;
 
   return <div className="mx-auto max-w-4xl">
@@ -97,10 +90,11 @@ export default function TagesabschlussV2Finalize({ reportData, calculation, safe
       <Metric label="BaB gebucht" value={calculation.bookingTotalCents}/>
       <Metric label="Tresor Schlussbestand" value={safeCount.countedTotalCents}/>
       <Metric label="Tresordifferenz" value={safeCount.differenceCents}/>
+      {guidedClose&&<Metric label="SafeBag-Kontrolle" money={false} value={safeBagStatus==='checked'?'Bestätigt':safeBagStatus==='pending'?'Offen':'Entfällt'}/>}
     </div>
     <div className="mt-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-center font-bold text-amber-950">
       {demoMode ? 'Demo: Gebt zwei beliebige unterschiedliche vierstellige Zahlen ein. Sie werden nicht geprüft oder gespeichert.'
-        : deferredSafeAccess ? 'Mit euren persönlichen App-PINs bestätigt ihr die Tagesabrechnung, den vorbereiteten SafeBag und die Tresorzählung. Die Kontrolle des SafeBag-Inhalts folgt separat.'
+        : guidedClose ? 'Mit euren persönlichen App-PINs bestätigt ihr die Tagesabrechnung und die angezeigten Kontrollen.'
           : 'Mit euren PINs bestätigt ihr Tagesabrechnung, SafeBag und Tresorzählung.'}
     </div>
     {isException&&<section className="mt-5 rounded-2xl border-2 border-red-400 bg-red-50 p-4 text-red-950" role="alert">

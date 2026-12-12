@@ -1,3 +1,5 @@
+import { CASH_DENOMINATIONS, countCashCents } from './kasseneinzaehlung.mjs';
+
 export const SAFE_CHECK_LABELS = {
   morning: 'Morgenzählung',
   handover: 'Tresorübergabe',
@@ -5,6 +7,15 @@ export const SAFE_CHECK_LABELS = {
 
 export function usesDeferredSafeAccess(branch) {
   return ['ahaus', 'telgte', 'münster'].includes(branch?.trim().toLowerCase());
+}
+
+const safeBagDenominations = new Set(CASH_DENOMINATIONS.filter(({ cents }) => cents >= 500).map(({ cents }) => String(cents)));
+
+export function safeBagCountMatches(counts, bookedCents) {
+  return Number.isSafeInteger(bookedCents) && bookedCents > 0
+    && Object.entries(counts).every(([unit, value]) => safeBagDenominations.has(unit)
+      && Number.isSafeInteger(Number(value)) && Number(value) >= 0)
+    && countCashCents(counts) === bookedCents;
 }
 
 export const DAY_CLOSE_V2_PROCESSES = Object.freeze([

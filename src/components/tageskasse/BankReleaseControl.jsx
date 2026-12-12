@@ -7,7 +7,7 @@ const notes = CASH_DENOMINATIONS.filter(({ cents }) => cents >= 500);
 const button = 'min-h-12 rounded-xl bg-[#800000] px-5 font-black text-white disabled:opacity-40';
 const field = 'mt-1 w-full rounded-xl border bg-white px-3 py-2';
 
-export default function BankReleaseControl({ branch, initialDayId, afterDayClose, onDocumentWithoutCount, onReleased }) {
+export default function BankReleaseControl({ branch, initialDayId, onDocumentWithoutCount, onReleased }) {
   const [days, setDays] = useState([]);
   const [dayId, setDayId] = useState(initialDayId || '');
   const [day, setDay] = useState(null);
@@ -91,7 +91,6 @@ export default function BankReleaseControl({ branch, initialDayId, afterDayClose
       <strong>Zur Bank freigegeben</strong>
       <p>{day.release.releasedBy} · {new Date(day.release.createdAt).toLocaleString('de-DE')}</p>
       {day.release.method==='override'&&<p>Ausnahme: {day.release.reason}</p>}
-      {afterDayClose&&<p className="mt-3 font-black">Schließt die geöffneten Tresore. Schönen Feierabend!</p>}
     </section>}
     {day?.depositCompleted&&!day.release&&<p className="mt-4 font-bold">Einzahlungsbeleg liegt bereits vor.</p>}
     {day&&!day.release&&!day.depositCompleted&&<form onSubmit={release} className="mt-4 space-y-4">
@@ -107,7 +106,7 @@ export default function BankReleaseControl({ branch, initialDayId, afterDayClose
         </fieldset>
         <p>Gezählt: <strong>{formatEuroFromCents(countCashCents(banknoteCounts))}</strong></p>
       </>}
-      {!afterDayClose&&canOverride&&(day.access!==true||day.bookedCents===null)&&<label className="block">
+      {canOverride&&(day.access!==true||day.bookedCents===null)&&<label className="block">
         <input type="checkbox" checked={override} onChange={(event) => setOverride(event.target.checked)} disabled={busy} /> Kontrolle mit Begründung aufheben
       </label>}
       {override&&<label className="block font-bold">Begründung
@@ -115,7 +114,7 @@ export default function BankReleaseControl({ branch, initialDayId, afterDayClose
       </label>}
       <div className="flex flex-wrap gap-3">
         <button type="submit" data-bank-release disabled={!ready||busy} className={button}>Zur Bank freigeben</button>
-        {!afterDayClose&&day.access!==true&&onDocumentWithoutCount&&<button type="button" disabled={busy} onClick={() => onDocumentWithoutCount(day.id)} className="min-h-12 rounded-xl border border-amber-700 bg-amber-50 px-5 font-bold text-amber-950">Einzahlung ohne Zählung dokumentieren</button>}
+        {day.access!==true&&onDocumentWithoutCount&&<button type="button" disabled={busy} onClick={() => onDocumentWithoutCount(day.id)} className="min-h-12 rounded-xl border border-amber-700 bg-amber-50 px-5 font-bold text-amber-950">Einzahlung ohne Zählung dokumentieren</button>}
       </div>
     </form>}
   </div>;

@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BANK_BOOKING_INFO_TEXT, buildDayCloseV2ViewModel, calculateBankBooking, mapDayCloseContextToV2, parseMoneyToCents, sumBanknoteCounts, validateDailyReport } from './tagesabschlussV2.mjs';
+import { safeBagCountMatches, BANK_BOOKING_INFO_TEXT, buildDayCloseV2ViewModel, calculateBankBooking, mapDayCloseContextToV2, parseMoneyToCents, sumBanknoteCounts, validateDailyReport } from './tagesabschlussV2.mjs';
+
+test('SafeBag-Kontrolle verlangt die tatsächliche Stückelung zum gebuchten BaB', () => {
+  assert.equal(safeBagCountMatches({500:'3',5000:'25'},126500), true);
+  assert.equal(safeBagCountMatches({500:'2',5000:'25'},126500), false);
+  assert.equal(safeBagCountMatches({500:'3',5000:'25',50:'1'},126500), false);
+  assert.equal(safeBagCountMatches({},0), false);
+});
 
 test('erklärt vor der Buchung die automatisch ergänzten Stückelungen', () => {
   assert.equal(BANK_BOOKING_INFO_TEXT, 'Die folgenden Stückelungen enthalten bereits alle vom System automatisch berechneten Beträge.');
