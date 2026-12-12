@@ -21,7 +21,7 @@ test('Demo-Abschluss erzeugt nur ein nicht persistiertes In-Memory-Ergebnis', ()
 test('Schulung und Echtbetrieb verwenden dasselbe Modal mit gesperrten Schreibpfaden', async () => {
   const page = await readFile(new URL('../pages/Tageskassenabrechnung.jsx', import.meta.url), 'utf8');
   const modal = await readFile(new URL('../components/tageskasse/TagesabschlussV2Modal.jsx', import.meta.url), 'utf8');
-  assert.match(page, /dayCloseDemoOpen&&<TagesabschlussV2Modal/);
+  assert.match(page, /dayCloseDemoOpen&&wizardBranches!==null&&<TagesabschlussV2Modal/);
   assert.match(page, /<TagesabschlussV2Modal\s+demoMode/);
   assert.match(modal, /demoMode={demoMode}/);
   assert.match(modal, /enabled: !demoMode/);

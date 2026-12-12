@@ -61,6 +61,7 @@ export default function Tageskassenabrechnung() {
   const [searchParams, setSearchParams] = useSearchParams();
   const coinPickupOpen = searchParams.get('kleingeld') === 'abholung';
   const safeBagDayId = searchParams.get('safebag');
+  const [afterCloseSafeBagId, setAfterCloseSafeBagId] = useState(null);
   const setCoinPickupOpen = (open) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     if (open) next.set('kleingeld', 'abholung');
@@ -95,12 +96,14 @@ export default function Tageskassenabrechnung() {
   const user = useMemo(() => {
     try { return JSON.parse(sessionStorage.getItem('user')) || {}; } catch { return {}; }
   }, []);
+  const [wizardBranches, setWizardBranches] = useState(null);
   const currentBusinessDate = useMemo(() => berlinBusinessDate(), []);
   const [selectedBusinessDate, setSelectedBusinessDate] = useState(currentBusinessDate);
   const assignedBranch = String(user.filiale || '').trim();
   const requiresBranchChoice = needsTemporaryCashBranch(user);
   const [branch, setBranch] = useState(requiresBranchChoice ? '' : assignedBranch);
   const loadDayCloseContext = useCallback(() => kassenabrechnungApi.dayCloseContext(branch, selectedBusinessDate), [branch, selectedBusinessDate]);
+  const wizardEnabled = wizardBranches?.includes(branch) === true;
   const canBackdate = canSelectHistoricalBusinessDate(user);
   const displayedBusinessDate = formatBusinessDate(selectedBusinessDate);
   const historicalMode = selectedBusinessDate !== currentBusinessDate;
@@ -118,6 +121,15 @@ export default function Tageskassenabrechnung() {
       .then(setBranches)
       .catch((error) => toast.error(error.message));
   }, [requiresBranchChoice]);
+
+  useEffect(() => {
+    if (!canUseCashModule(user)) return;
+    let active = true;
+    kassenabrechnungApi.dayCloseRollout().then((rollout)=>{
+      if (active) setWizardBranches(rollout.wizardBranches ?? []);
+    }).catch(()=>{ if (active) setWizardBranches([]); });
+    return ()=>{ active = false; };
+  }, [user]);
 
   function openSafeBag(dayId) {
     const next = new URLSearchParams(searchParams);
@@ -318,9 +330,10 @@ export default function Tageskassenabrechnung() {
           onStartDayClose={()=>{setClosingOpen(false);setClosingPreset(null);setDayCloseV2Open(true);}}
         />
       )}
-      {dayCloseV2Open&&<TagesabschlussV2Modal
+      {dayCloseV2Open&&wizardBranches!==null&&<TagesabschlussV2Modal
         key={`${branch}:${selectedBusinessDate}`}
         {...draftProps('day_close')}
+        wizardEnabled={wizardEnabled}
         branch={branch}
         businessDate={selectedBusinessDate}
         calculateCash={(workflow,payload)=>kassenabrechnungApi.calculate(workflow,payload,branch)}
@@ -330,11 +343,20 @@ export default function Tageskassenabrechnung() {
         saveSafeCount={(payload)=>kassenabrechnungApi.saveSafeCount(payload,branch)}
         finalizeDay={(payload)=>kassenabrechnungApi.finalizeDay(payload,branch)}
         onComplete={async()=>{setWorkflowDrafts((current)=>({...current,day_close:null}));setArchiveRefreshKey((current)=>current+1);await loadReceiptClosings();}}
+        onSafeBagControl={async()=>{
+          const { closings } = await kassenabrechnungApi.openDepositReceipts(branch);
+          const day = closings?.find((closing)=>String(closing.businessDate).slice(0,10) === selectedBusinessDate && closing.safeBagPending);
+          if (!day) throw new Error('Die offene SafeBag-Kontrolle für diesen Geschäftstag wurde nicht gefunden. Prüft die fehlenden Belege.');
+          setAfterCloseSafeBagId(day.dayId);
+          setDayCloseV2Open(false);
+          openSafeBag(day.dayId);
+        }}
         onStartProcess={(process)=>toast(`${process.title} wird als Nächstes gemeinsam aufgebaut.`,{icon:'🧩'})}
         onClose={()=>setDayCloseV2Open(false)}
       />}
-      {dayCloseDemoOpen&&<TagesabschlussV2Modal
+      {dayCloseDemoOpen&&wizardBranches!==null&&<TagesabschlussV2Modal
         demoMode
+        wizardEnabled={wizardEnabled}
         branch={branch}
         businessDate="DEMO"
         context={DAY_CLOSE_DEMO_CONTEXT}
@@ -363,7 +385,8 @@ export default function Tageskassenabrechnung() {
       {branch&&branch.toLowerCase()!=='alle'&&cashShortcut&&<KassensturzModal key={cashShortcut} mode={cashShortcut} onClose={()=>openCashShortcut(null)}/>}
       {branch&&branch.toLowerCase()!=='alle'&&safeBagDayId&&<CashControlModal key={safeBagDayId}
         branch={branch} businessDate={selectedBusinessDate} bankDayId={safeBagDayId}
-        onClose={()=>openSafeBag(null)}
+        afterDayClose={safeBagDayId === afterCloseSafeBagId}
+        onClose={()=>{setAfterCloseSafeBagId(null);openSafeBag(null);}}
         onBankReleased={loadReceiptClosings}
         onDocumentWithoutCount={(dayId)=>{
           openSafeBag(null);

@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatEuroFromCents } from '../../lib/kasseneinzaehlung.mjs';
-import { BANK_BOOKING_INFO_TEXT, SAFE_CHECK_LABELS, buildDayCloseV2ViewModel } from '../../lib/tagesabschlussV2.mjs';
+import { BANK_BOOKING_INFO_TEXT, SAFE_CHECK_LABELS, buildDayCloseV2ViewModel, usesDeferredSafeAccess } from '../../lib/tagesabschlussV2.mjs';
 import { finalizeDayCloseDemo } from '../../lib/tagesabschlussDemo.mjs';
 import { useCashCalculation } from '../../lib/useCashCalculation';
 import { useWorkflowDraftAutosave } from '../../lib/useWorkflowDraftAutosave';
@@ -83,13 +83,25 @@ function ProcessCard({ process, onStart, infoOpen, onToggleInfo }) {
         {locked&&<div className="mt-2 text-sm font-bold">Vorherige Pflichtschritte fehlen noch.</div>}
       </div>
     </div>
-    <button type="button" disabled={locked} onClick={()=>onStart?.(process)} className={`mt-3 min-h-11 w-full rounded-xl px-4 font-black sm:ml-14 sm:w-auto ${completed ? 'border-2 border-emerald-700 bg-white text-emerald-800' : inProgress ? 'bg-amber-400 text-amber-950' : 'bg-[#800000] text-white'} disabled:bg-black/10 disabled:text-black/35`}>{action}</button>
+    {onStart&&<button type="button" disabled={locked} onClick={()=>onStart(process)} className={`mt-3 min-h-11 w-full rounded-xl px-4 font-black sm:ml-14 sm:w-auto ${completed ? 'border-2 border-emerald-700 bg-white text-emerald-800' : inProgress ? 'bg-amber-400 text-amber-950' : 'bg-[#800000] text-white'} disabled:bg-black/10 disabled:text-black/35`}>{action}</button>}
   </div>;
 }
 
-export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft: draftAtOpen, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onClose, calculateCash, demoMode = false }) {
+export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft: draftAtOpen, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onSafeBagControl, onClose, calculateCash, demoMode = false, wizardEnabled = false }) {
   const [initialDraft] = useState(draftAtOpen);
   const restored = initialDraft?.state || {};
+  const canAdoptNewFlow = ['report', 'safe-access'].includes(initialDraft?.stage)
+    && restored.canOpenDepositSafe == null && !restored.localProcessStates?.['bank-booking']
+    && !restored.localProcessStates?.['bank-preparation'] && !restored.localProcessStates?.['safe-movement'];
+  const [deferredSafeAccess, setDeferredSafeAccess] = useState(() => wizardEnabled && usesDeferredSafeAccess(branch)
+    && (!initialDraft || restored.deferredSafeAccess === true || canAdoptNewFlow));
+  const [stepByStep, setStepByStep] = useState(restored.stepByStep === true);
+  const isWizard = wizardEnabled && !stepByStep;
+  const directSafeBagAccess = deferredSafeAccess && branch === 'Münster';
+  const [safeCountInput, setSafeCountInput] = useState(restored.safeCountInput || {});
+  const [exceptionReason, setExceptionReason] = useState(restored.exceptionReason || '');
+  const [switchingView, setSwitchingView] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [openInfo, setOpenInfo] = useState('');
   const [stage, setStage] = useState(loadContext ? 'loading' : 'report');
   const [dayCloseContext, setDayCloseContext] = useState(null);
@@ -111,6 +123,12 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [closeError, setCloseError] = useState('');
+  const continueAfterDailyMetrics = useCallback((deferred) => {
+    if (deferred) {
+      setActiveProcess('bank-booking-info');
+      setStage('process');
+    } else setStage('safe-access');
+  }, []);
   useEffect(() => {
     // Completing the day updates the surrounding overview and therefore gives
     // this still-open modal new callback identities. Never reload the now
@@ -136,26 +154,41 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         setSafeTargetInput(loaded.finalSafeCount.eurocontrolTotalCents == null ? '' : String(loaded.finalSafeCount.eurocontrolTotalCents / 100));
       }
       if (!initialDraft && loaded.dailyMetrics) setReportData(loaded.dailyMetrics);
-      setStage(loaded.missingSafeChecks?.length ? 'prerequisites' : initialDraft ? 'resume' : loaded.dailyMetrics ? 'safe-access' : 'report');
+      if (loaded.missingSafeChecks?.length) setStage('prerequisites');
+      else if (initialDraft) setStage('resume');
+      else if (loaded.dailyMetrics) continueAfterDailyMetrics(wizardEnabled && usesDeferredSafeAccess(branch));
+      else setStage('report');
     }).catch((failure) => {
       if (!active) return;
       setContextError(failure.message);
       setStage('load-error');
     });
     return () => { active = false; };
-  }, [finalized, initialDraft, loadContext]);
+  }, [branch, continueAfterDailyMetrics, finalized, initialDraft, loadContext, wizardEnabled]);
   const dayRevision = dayCloseContext?.dayRevision;
   const draftNeedsReview = Boolean(initialDraft && restored.dayRevision !== dayRevision);
-  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount,dayRevision }),[activeProcess,canOpenDepositSafe,dayRevision,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
+  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount,dayRevision,deferredSafeAccess,stepByStep,safeCountInput,exceptionReason }),[deferredSafeAccess,stepByStep,safeCountInput,exceptionReason,activeProcess,canOpenDepositSafe,dayRevision,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
   const draftSave = useWorkflowDraftAutosave({ enabled: !demoMode&&!finalized&&!['loading','load-error','resume','prerequisites'].includes(stage), initialDraft, stage, state: draftState, saveDraft });
+  const switchView = async (event) => {
+    const menu = event.currentTarget.closest('details');
+    setSwitchingView(true);
+    setCloseError('');
+    try {
+      if (!demoMode) await draftSave.flush();
+      setStepByStep((current) => !current);
+      if (menu) menu.open = false;
+    } catch (failure) {
+      setCloseError("Die Ansicht konnte nicht gewechselt werden: " + failure.message);
+    } finally { setSwitchingView(false); }
+  };
   const closeSafely = useCallback(async () => {
-    if (draftBusy) return;
+    if (draftBusy || finalizing) return;
     if (demoMode) return onClose();
     if (finalized) return onClose();
     setCloseError('');
     try { await draftSave.flush(); onClose(); }
     catch (failure) { setCloseError(`Der Zwischenstand konnte nicht gespeichert werden: ${failure.message}`); }
-  }, [demoMode, draftBusy, draftSave.flush, finalized, onClose]);
+  }, [demoMode, draftBusy, draftSave.flush, finalized, finalizing, onClose]);
   useEffect(() => {
     const close = (event) => { if (event.key === 'Escape') void closeSafely(); };
     window.addEventListener('keydown', close);
@@ -168,12 +201,17 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   }, [activeProcess, stage]);
   const fallbackContext=initialContext||{};
   const [calculationSeed,setCalculationSeed]=useState(null);
-  const context=calculationSeed?.base||fallbackContext;
-  const banknoteCounts=canOpenDepositSafe===false?(context.individualCashBanknotes||{}):manualBanknoteCounts;
+  const context=calculationSeed||fallbackContext;
+  const depositSafeCounted = !deferredSafeAccess && canOpenDepositSafe === true;
+  const useDrawerBanknotes = deferredSafeAccess || canOpenDepositSafe === false;
+  const banknoteCounts = useDrawerBanknotes && context.individualCashBanknotes ? context.individualCashBanknotes : manualBanknoteCounts;
   const calculationPayload=useMemo(()=>({report,reportData,banknoteCounts,safeTargetInput}),[banknoteCounts,report,reportData,safeTargetInput]);
   const {calculation:serverCalculation}=useCashCalculation({calculate:calculateCash,workflow:'day-close',payload:calculationPayload,enabled:Boolean(calculateCash),initialValue:null});
-  useEffect(()=>{if(serverCalculation)setCalculationSeed(serverCalculation);},[serverCalculation]);
-  const bankCalculation=serverCalculation?.bank||calculationSeed?.bank||{counts:{},finalCounts:{},banknoteTotalCents:0,valid:false};
+  useEffect(()=>{
+    const base = serverCalculation?.base;
+    if (base) setCalculationSeed((current)=>JSON.stringify(current) === JSON.stringify(base) ? current : base);
+  },[serverCalculation]);
+  const bankCalculation=serverCalculation?.bank||{counts:{},finalCounts:{},banknoteTotalCents:0,valid:false};
   const bookingCompleted = localProcessStates['bank-booking']?.status === 'completed';
   const enrichedContext = useMemo(() => ({
     ...context,
@@ -185,19 +223,33 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       ...context.processStates,
       ...localProcessStates,
       ...(reportData ? { 'daily-report': { status: 'completed' } } : {}),
-      ...(canOpenDepositSafe === false ? {
+      ...(useDrawerBanknotes ? {
         'bank-preparation': {
           status: 'completed',
           description: 'Die App stellt die Stückelung automatisch aus den Einzelkassen bereit.',
         },
       } : {}),
     },
-  }), [bankCalculation.bookingTotalCents, bookingCompleted, canOpenDepositSafe, context, finalSafeCount, localProcessStates, reportData, safeTargetCents]);
+  }), [bankCalculation.bookingTotalCents, bookingCompleted, context, finalSafeCount, localProcessStates, reportData, safeTargetCents, useDrawerBanknotes]);
   const model = useMemo(() => buildDayCloseV2ViewModel(enrichedContext), [enrichedContext]);
   const openProcesses = model.processes.filter((process) => process.status !== 'completed');
   const completedProcesses = model.processes.filter((process) => process.status === 'completed');
   const recommendedProcess = openProcesses.find((process) => process.status === 'in_progress')
     || openProcesses.find((process) => process.status === 'open');
+  useEffect(() => {
+    if (!isWizard || stage !== 'dashboard' || !recommendedProcess) return;
+    const id = recommendedProcess.id;
+    if (id === 'daily-report') {
+      setStage('report');
+      return;
+    }
+    if (id === 'safe-movement' && deferredSafeAccess && canOpenDepositSafe === null) {
+      setStage('safe-arrival');
+      return;
+    }
+    setActiveProcess(id === 'bank-booking' ? 'bank-booking-info' : id);
+    setStage('process');
+  }, [canOpenDepositSafe, deferredSafeAccess, isWizard, recommendedProcess, stage]);
   const safe = model.summary.latestSafeCount;
   const bankFinal = model.summary.bankPayoutStatus === 'final';
 
@@ -228,11 +280,31 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       const { 'bank-booking': _booking, 'safe-movement': _movement, 'final-safe-count': _count, ...rest } = current;
       return rest;
     });
-    setStage('safe-access');
+    if (deferredSafeAccess) setCanOpenDepositSafe(null);
+    setSafeCountInput({});
+    setExceptionReason('');
+    continueAfterDailyMetrics(deferredSafeAccess);
+  };
+
+  const startSafeMovement = () => {
+    setActiveProcess('safe-movement');
+    setStage('process');
+  };
+
+  const arriveAtSafe = () => {
+    if (directSafeBagAccess) {
+      setCanOpenDepositSafe(true);
+      startSafeMovement();
+    } else setStage('safe-access');
   };
 
   const chooseSafeAccess = (value) => {
     setCanOpenDepositSafe(value);
+    if (deferredSafeAccess) {
+      if (value) setStage('safe-timer');
+      else startSafeMovement();
+      return;
+    }
     setSafeTargetInput('');
     setSafeTargetCents(null);
     setSafeTargetError('');
@@ -246,6 +318,11 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   };
 
   const startProcess = (process) => {
+    if (wizardEnabled && process.status === 'completed') return;
+    if (process.id === 'safe-movement' && deferredSafeAccess && canOpenDepositSafe === null) {
+      setStage('safe-arrival');
+      return;
+    }
     if (process.id === 'bank-booking') {
       setActiveProcess('bank-booking-info');
       setStage('process');
@@ -277,6 +354,10 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     let checked;
     try { checked=await calculateCash('day-close',calculationPayload); }
     catch(failure){setSafeTargetError(failure.message);return;}
+    if (wizardEnabled && !checked.bank.valid) {
+      setSafeTargetError('Die aktuelle Stückelung passt nicht zum Buchungsbetrag.');
+      return;
+    }
     const parsed = unavailable === true ? null : checked.safeTargetCents;
     if (unavailable !== true && !Number.isInteger(parsed)) {
       setSafeTargetError('Bitte Tresor-SOLL eingeben.');
@@ -288,7 +369,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       const { 'safe-movement': _movement, 'final-safe-count': _count, ...rest } = current;
       return { ...rest, 'bank-booking': { status: 'completed', completedAt: new Date().toISOString() } };
     });
-    setStage('dashboard');
+    setStage(deferredSafeAccess ? 'safe-arrival' : 'dashboard');
     setActiveProcess('');
   };
 
@@ -361,8 +442,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         looseChangePayoutConfirmed: true,
         additionalSafeSkimConfirmed: true,
         bankPayoutConfirmed: true,
-        depositSafeOpened: canOpenDepositSafe,
-        physicalBanknoteCounts: canOpenDepositSafe === true
+        depositSafeOpened: depositSafeCounted,
+        physicalBanknoteCounts: depositSafeCounted
           ? Object.fromEntries(Object.entries(bankCalculation.finalCounts).map(([euro, quantity]) => [Number(euro) * 100, quantity]))
           : undefined,
         safeBagConfirmed: true,
@@ -401,7 +482,13 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       setFinalSafeCount(dayCloseContext?.finalSafeCount || null);
       setPersistedFinalSafeCount(dayCloseContext?.finalSafeCount || null);
       setFinalized(false);
-      setStage(dayCloseContext?.dailyMetrics ? 'safe-access' : 'report');
+      setSafeCountInput({});
+      setExceptionReason('');
+      setStepByStep(false);
+      const deferred = wizardEnabled && usesDeferredSafeAccess(branch);
+      setDeferredSafeAccess(deferred);
+      if (dayCloseContext?.dailyMetrics) continueAfterDailyMetrics(deferred);
+      else setStage('report');
     } catch (failure) { setContextError(failure.message); }
     finally { setDraftBusy(false); }
   };
@@ -410,7 +497,16 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     <section className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-[#f7f4ef] text-black shadow-2xl sm:max-h-[94dvh] sm:rounded-3xl">
       <header className="flex items-center justify-between bg-[#800000] px-5 py-4 text-white">
         <div><div className="text-xs font-bold uppercase tracking-[.2em] text-white/65">Tageskassenabrechnung · DEV</div><h2 id="day-close-v2-title" className="text-2xl font-black">Tagesabrechnung</h2></div>
-        <button type="button" onClick={closeSafely} className="flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Schließen"><X/></button>
+        <div className="flex items-center gap-1">
+          {wizardEnabled&&!finalized&&['report','safe-access','safe-arrival','safe-timer','dashboard','process'].includes(stage)&&
+            <details className="relative">
+              <summary aria-label="Weitere Optionen" className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full text-xl hover:bg-white/10">⋯</summary>
+              <button type="button" disabled={switchingView || finalizing} onClick={switchView} className="absolute right-0 z-30 min-h-11 w-52 rounded-xl bg-white px-3 text-left text-sm font-bold text-black shadow-xl">
+                {isWizard ? 'Zur Schritt-für-Schritt-Ansicht' : 'Im Wizard fortsetzen'}
+              </button>
+            </details>}
+          <button type="button" onClick={closeSafely} className="flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Schließen"><X/></button>
+        </div>
       </header>
 
       <div className="overflow-y-auto p-4 sm:p-6">
@@ -428,7 +524,11 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           <p className="mt-3">Holt die Kontrollen nach, wenn das möglich ist. Wenn sie sich nicht nachholen lassen, könnt ihr den Ausnahmeabschluss vorbereiten.</p>
           <div className="mt-5 flex flex-wrap gap-3">
             <button type="button" onClick={closeSafely} className="min-h-11 rounded-xl border border-amber-800 px-4 font-black">Zurück</button>
-            <button type="button" onClick={()=>setStage(initialDraft ? 'resume' : dayCloseContext.dailyMetrics ? 'safe-access' : 'report')} className="min-h-11 rounded-xl bg-[#800000] px-4 font-black text-white">Ausnahmeabschluss vorbereiten</button>
+            <button type="button" onClick={()=>{
+              if (initialDraft) setStage('resume');
+              else if (dayCloseContext.dailyMetrics) continueAfterDailyMetrics(deferredSafeAccess);
+              else setStage('report');
+            }} className="min-h-11 rounded-xl bg-[#800000] px-4 font-black text-white">Ausnahmeabschluss vorbereiten</button>
           </div>
         </div>}
         {stage==='resume'&&<WorkflowDraftResume
@@ -439,6 +539,21 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           onDiscard={discardDraft}
           onContinue={() => {
             if (!draftNeedsReview) {
+              if (!wizardEnabled && restored.deferredSafeAccess) {
+                if (restored.localProcessStates?.['bank-booking']?.status === 'completed') {
+                  setCanOpenDepositSafe(false);
+                  setStage('dashboard');
+                } else {
+                  setCanOpenDepositSafe(null);
+                  setStage(restored.reportData ? 'safe-access' : 'report');
+                }
+                return;
+              }
+              if (deferredSafeAccess && canAdoptNewFlow && !restored.deferredSafeAccess && initialDraft.stage === 'safe-access') {
+                if (reportData) continueAfterDailyMetrics(true);
+                else setStage('report');
+                return;
+              }
               setStage(initialDraft.stage);
               return;
             }
@@ -450,6 +565,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
             setSafeTargetCents(null);
             setFinalSafeCount(null);
             setPersistedFinalSafeCount(null);
+            setSafeCountInput({});
+            setExceptionReason('');
             setStage('report');
           }}
         />}
@@ -470,18 +587,33 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           <button type="submit" className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">Werte speichern</button>
         </form>}
 
+        {stage==='safe-arrival'&&<div className="mx-auto max-w-3xl text-center">
+          <Landmark className="mx-auto text-[#800000]" size={54}/>
+          <h3 className="mt-3 text-2xl font-black sm:text-3xl">Am PC seid ihr fertig. Geht jetzt zum Tresor.</h3>
+          <button type="button" onClick={arriveAtSafe} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 font-black text-white">Wir sind am Tresor</button>
+        </div>}
+
         {stage==='safe-access'&&<div className="mx-auto max-w-3xl text-center">
           <Landmark className="mx-auto text-[#800000]" size={54}/><h3 className="mt-3 text-2xl font-black sm:text-3xl">Könnt ihr den Einwurftresor öffnen?</h3>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <button type="button" onClick={()=>chooseSafeAccess(true)} className="min-h-36 rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-5 text-left text-emerald-950"><strong className="text-2xl">Ja</strong><span className="mt-2 block">Das Geld wird physisch gezählt.</span></button>
-            <button type="button" onClick={()=>chooseSafeAccess(false)} className="min-h-36 rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 text-left text-amber-950"><strong className="text-2xl">Nein</strong><span className="mt-2 block">Die App stellt die Stückelung aus den Kassen bereit.</span></button>
+            <button type="button" onClick={()=>chooseSafeAccess(true)} className="min-h-36 rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-5 text-left text-emerald-950"><strong className="text-2xl">Ja</strong><span className="mt-2 block">{deferredSafeAccess ? 'Startet das Zeitschloss am Einwurftresor.' : 'Das Geld wird physisch gezählt.'}</span></button>
+            <button type="button" onClick={()=>chooseSafeAccess(false)} className="min-h-36 rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 text-left text-amber-950"><strong className="text-2xl">Nein</strong><span className="mt-2 block">{deferredSafeAccess ? 'Führt die Tresorbewegung aus. Die SafeBag-Kontrolle bleibt offen.' : 'Die App stellt die Stückelung aus den Kassen bereit.'}</span></button>
           </div>
-          <button type="button" onClick={()=>setStage('report')} className="mt-5 min-h-11 rounded-xl px-5 font-bold text-black/60">← Tageswerte ändern</button>
+          {!deferredSafeAccess&&<button type="button" onClick={()=>setStage('report')} className="mt-5 min-h-11 rounded-xl px-5 font-bold text-black/60">← Tageswerte ändern</button>}
+        </div>}
+
+        {stage==='safe-timer'&&<div className="mx-auto max-w-3xl text-center">
+          <LockKeyhole className="mx-auto text-[#800000]" size={54}/>
+          <h3 className="mt-3 text-2xl font-black sm:text-3xl">Ersten PIN am Einwurftresor eingeben</h3>
+          <p className="mt-3 text-black/70">Das Zeitschloss läuft, während ihr die Tresorbewegung und die Abschlusszählung durchführt.</p>
+          <button type="button" onClick={startSafeMovement} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 font-black text-white">Ersten PIN eingegeben</button>
+          <button type="button" onClick={()=>chooseSafeAccess(false)} className="mt-3 min-h-11 px-4 font-bold text-black/60">Einwurftresor doch nicht verfügbar</button>
         </div>}
 
         {stage==='process'&&(activeProcess==='bank-preparation'||activeProcess==='bank-booking')&&<BarAnBankV2Process
           mode={activeProcess}
-          canOpenDepositSafe={canOpenDepositSafe}
+          showChangeTransfer={deferredSafeAccess}
+          canOpenDepositSafe={depositSafeCounted}
           counts={banknoteCounts}
           calculation={bankCalculation}
           safeTargetValue={safeTargetInput}
@@ -490,7 +622,11 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           onCountsChange={updateBanknoteCount}
           onSavePreparation={finishPreparation}
           onConfirmBooking={finishBooking}
-          onBack={()=>{setStage('dashboard');setActiveProcess('');}}
+          onReview={()=>{
+            if (isWizard && depositSafeCounted) setActiveProcess('bank-preparation');
+            else setStage(isWizard || deferredSafeAccess ? 'report' : 'dashboard');
+          }}
+          onBack={isWizard ? undefined : ()=>{setStage(deferredSafeAccess ? 'report' : 'dashboard');setActiveProcess('');}}
         />}
 
         {stage==='process'&&activeProcess==='bank-booking-info'&&<div className="mx-auto max-w-2xl py-10 text-center" role="status" aria-live="polite"><CircleHelp className="mx-auto text-[#800000]" size={68}/><h3 className="mt-5 text-2xl font-black sm:text-3xl">Hinweis zur BaB-Buchung</h3><p className="mt-5 rounded-2xl border-2 border-[#800000]/20 bg-white p-6 text-xl font-black leading-relaxed">{BANK_BOOKING_INFO_TEXT}</p><p className="mt-4 text-sm font-bold text-black/45">Die Stückelungen werden automatisch geöffnet …</p></div>}
@@ -505,10 +641,13 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           littleBerthaCents={context.littleBerthaCents ?? 100000}
           onConfirmMovement={finishMovement}
           onSaveCount={finishSafeCount}
-          onBack={()=>{setStage('dashboard');setActiveProcess('');}}
+          value={safeCountInput}
+          onChange={setSafeCountInput}
+          onBack={isWizard ? undefined : ()=>{setStage('dashboard');setActiveProcess('');}}
         />}
 
         {stage==='process'&&activeProcess==='finalize'&&<TagesabschlussV2Finalize
+          key={String(isWizard)}
           demoMode={demoMode}
           reportData={reportData}
           calculation={bankCalculation}
@@ -517,15 +656,22 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           missingSafeChecks={dayCloseContext?.missingSafeChecks}
           safeTargetCents={safeTargetCents}
           openSafeDifference={dayCloseContext?.openSafeDifference}
+          deferredSafeAccess={deferredSafeAccess}
+          safeBagAvailable={canOpenDepositSafe === true}
+          directSafeBagAccess={directSafeBagAccess}
+          reason={exceptionReason}
+          onReasonChange={setExceptionReason}
+          onSubmittingChange={setFinalizing}
+          onSafeBagControl={onSafeBagControl}
           onFinalize={finalizeV2}
-          onBack={()=>{setStage('dashboard');setActiveProcess('');}}
+          onBack={isWizard ? undefined : ()=>{setStage('dashboard');setActiveProcess('');}}
         />}
 
-        {stage==='dashboard'&&<>
-        <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 ${canOpenDepositSafe ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`}>
+        {stage==='dashboard'&&!isWizard&&<>
+        {!deferredSafeAccess&&(!wizardEnabled||!bookingCompleted)&&<div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 ${canOpenDepositSafe ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`}>
           <div className="flex items-center gap-3"><Users/><div><strong className="block">Einwurftresor: {canOpenDepositSafe ? 'kann geöffnet werden' : 'kann nicht geöffnet werden'}</strong><span className="text-sm">{canOpenDepositSafe ? 'Spätere Stückelung durch physische Zählung.' : 'Spätere Stückelung aus den Einzelkassen.'}</span></div></div>
           <button type="button" onClick={()=>setStage('safe-access')} className="min-h-11 rounded-xl border-2 border-current px-4 font-black">Ändern</button>
-        </div>
+        </div>}
 
         <div className="sticky top-0 z-10 rounded-2xl border-2 border-black/10 bg-[#f7f4ef]/95 p-3 shadow-sm backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><span className="text-xs font-black uppercase text-black/45">Fortschritt</span><strong className="ml-2">{model.progress.completed} von {model.progress.required} erledigt · {model.progress.percent} %</strong></div><button type="button" onClick={()=>setSummaryOpen((current)=>!current)} aria-expanded={summaryOpen} className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-black/10 bg-white px-4 font-black">Tagesübersicht <ChevronDown className={`transition ${summaryOpen?'rotate-180':''}`} size={18}/></button></div>
@@ -543,7 +689,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         <div className="mt-6">
           {recommendedProcess&&<section><div className="mb-3 flex items-center gap-2"><Clock3 size={18} className="text-[#800000]"/><h3 className="text-lg font-black">Als Nächstes sinnvoll</h3></div><ProcessCard process={recommendedProcess} onStart={startProcess} infoOpen={openInfo===recommendedProcess.id} onToggleInfo={()=>setOpenInfo((current)=>current===recommendedProcess.id?'':recommendedProcess.id)}/></section>}
           {openProcesses.filter((process)=>process.id!==recommendedProcess?.id).length>0&&<section className="mt-6"><h3 className="mb-3 text-sm font-black uppercase tracking-wide text-black/45">Weitere offene Schritte</h3><div className="grid gap-3 md:grid-cols-2">{openProcesses.filter((process)=>process.id!==recommendedProcess?.id).map((process)=><ProcessCard key={process.id} process={process} onStart={startProcess} infoOpen={openInfo===process.id} onToggleInfo={()=>setOpenInfo((current)=>current===process.id?'':process.id)}/>)}</div></section>}
-          {completedProcesses.length>0&&<section className="mt-6"><button type="button" onClick={()=>setCompletedOpen((current)=>!current)} className="flex min-h-11 w-full items-center justify-between rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 font-black text-emerald-900"><span>Erledigt · {completedProcesses.length}</span><ChevronDown className={`transition ${completedOpen?'rotate-180':''}`} size={18}/></button>{completedOpen&&<div className="mt-3 grid gap-3 md:grid-cols-2">{completedProcesses.map((process)=><ProcessCard key={process.id} process={process} onStart={startProcess} infoOpen={openInfo===process.id} onToggleInfo={()=>setOpenInfo((current)=>current===process.id?'':process.id)}/>)}</div>}</section>}
+          {completedProcesses.length>0&&<section className="mt-6"><button type="button" onClick={()=>setCompletedOpen((current)=>!current)} className="flex min-h-11 w-full items-center justify-between rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 font-black text-emerald-900"><span>Erledigt · {completedProcesses.length}</span><ChevronDown className={`transition ${completedOpen?'rotate-180':''}`} size={18}/></button>{completedOpen&&<div className="mt-3 grid gap-3 md:grid-cols-2">{completedProcesses.map((process)=><ProcessCard key={process.id} process={process} onStart={wizardEnabled ? undefined : startProcess} infoOpen={openInfo===process.id} onToggleInfo={()=>setOpenInfo((current)=>current===process.id?'':process.id)}/>)}</div>}</section>}
         </div>
 
         </>}

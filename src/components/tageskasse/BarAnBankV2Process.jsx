@@ -15,14 +15,14 @@ function DenominationTable({ counts, editable = false, onChange }) {
   </div>;
 }
 
-export default function BarAnBankV2Process({ mode, canOpenDepositSafe, counts, calculation, safeTargetValue, safeTargetError, onSafeTargetChange, onCountsChange, onSavePreparation, onConfirmBooking, onBack }) {
+export default function BarAnBankV2Process({ mode, showChangeTransfer, canOpenDepositSafe, counts, calculation, safeTargetValue, safeTargetError, onSafeTargetChange, onCountsChange, onSavePreparation, onConfirmBooking, onBack, onReview = onBack }) {
   const preparation = mode === 'bank-preparation';
   const editable = preparation && canOpenDepositSafe;
   const shownCounts = preparation ? counts : calculation.finalCounts;
   const totalCents = preparation ? sumBanknoteCounts(counts) : calculation.finalDenominationTotalCents;
 
   return <div className="mx-auto max-w-3xl">
-    <button type="button" onClick={onBack} className="mb-5 flex min-h-11 items-center gap-2 rounded-xl px-3 font-black text-black/60"><ArrowLeft size={19}/>Zur Übersicht</button>
+    {onBack&&<button type="button" onClick={onBack} className="mb-5 flex min-h-11 items-center gap-2 rounded-xl px-3 font-black text-black/60"><ArrowLeft size={19}/>Zur Übersicht</button>}
     <div className="text-center"><Banknote className="mx-auto text-[#800000]" size={52}/><h3 className="mt-3 text-2xl font-black sm:text-3xl">{preparation ? 'Bar an Bank vorbereiten' : 'Bar an Bank buchen'}</h3>
       <p className="mt-2 text-black/60">{preparation ? (canOpenDepositSafe ? 'Zähle nur die Scheine aus allen Einzelkassen.' : 'Stückelung aus allen Einzelkassen.') : 'Übertrage diese Stückelung in EuroControl.'}</p>
     </div>
@@ -48,6 +48,7 @@ export default function BarAnBankV2Process({ mode, canOpenDepositSafe, counts, c
       <div className="rounded-xl bg-emerald-50 p-4 text-center text-emerald-950"><span className="text-xs font-black uppercase opacity-55">Buchungssumme</span><strong className="block text-xl">{formatEuroFromCents(calculation.bookingTotalCents)}</strong></div>
     </div>}
 
+    {!preparation&&calculation.valid&&showChangeTransfer&&calculation.changeTransferCents>0&&<p className="mt-3 rounded-xl bg-white p-4 font-bold">Kleingeld für Bar an Bank in 5-€-Scheinen aus dem Tresor: {formatEuroFromCents(calculation.changeTransferCents)}. Der Betrag ist in der Stückelung enthalten.</p>}
     {!preparation&&calculation.valid&&<label className="mt-5 block text-sm font-black">
       Tresor-SOLL laut EuroControl
       <input
@@ -69,6 +70,6 @@ export default function BarAnBankV2Process({ mode, canOpenDepositSafe, counts, c
 
     {preparation&&<button type="button" onClick={onSavePreparation} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">{editable ? 'Scheine gezählt' : 'Zur Übersicht'}</button>}
     {!preparation&&calculation.valid&&<button type="button" onClick={onConfirmBooking} className="mt-6 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#800000] px-5 text-lg font-black text-white"><CheckCircle2/>Buchung und Tresor-SOLL speichern</button>}
-    {!preparation&&!calculation.valid&&<button type="button" onClick={onBack} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">Zurück und Angaben prüfen</button>}
+    {!preparation&&!calculation.valid&&<button type="button" onClick={onReview} className="mt-6 min-h-14 w-full rounded-xl bg-[#800000] px-5 text-lg font-black text-white">Zurück und Angaben prüfen</button>}
   </div>;
 }
