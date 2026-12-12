@@ -185,6 +185,9 @@ export const kassenabrechnungApi = {
     }, branch);
     return response.safeCount;
   },
+  dayCloseRollout() {
+    return request('/api/tageskasse/day-close/rollout', { signal: AbortSignal.timeout(6000) });
+  },
   async dayCloseContext(branch, businessDate) {
     const options = businessDate ? { headers: { 'X-Cash-Business-Date': businessDate } } : {};
     const response = await request('/api/tageskasse/day-close/context', options, branch);

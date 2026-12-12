@@ -3,6 +3,10 @@ export const SAFE_CHECK_LABELS = {
   handover: 'Tresorübergabe',
 };
 
+export function usesDeferredSafeAccess(branch) {
+  return ['ahaus', 'telgte', 'münster'].includes(branch?.trim().toLowerCase());
+}
+
 export const DAY_CLOSE_V2_PROCESSES = Object.freeze([
   {
     id: 'daily-report',
