@@ -15,7 +15,7 @@ function DenominationTable({ counts, editable = false, onChange }) {
   </div>;
 }
 
-export default function BarAnBankV2Process({ mode, showChangeTransfer, canOpenDepositSafe, counts, calculation, safeTargetValue, safeTargetError, onSafeTargetChange, onCountsChange, onSavePreparation, onConfirmBooking, onBack, onReview = onBack }) {
+export default function BarAnBankV2Process({ mode, canOpenDepositSafe, counts, calculation, safeTargetValue, safeTargetError, onSafeTargetChange, onCountsChange, onSavePreparation, onConfirmBooking, onBack, onReview = onBack }) {
   const preparation = mode === 'bank-preparation';
   const editable = preparation && canOpenDepositSafe;
   const shownCounts = preparation ? counts : calculation.finalCounts;
@@ -48,7 +48,6 @@ export default function BarAnBankV2Process({ mode, showChangeTransfer, canOpenDe
       <div className="rounded-xl bg-emerald-50 p-4 text-center text-emerald-950"><span className="text-xs font-black uppercase opacity-55">Buchungssumme</span><strong className="block text-xl">{formatEuroFromCents(calculation.bookingTotalCents)}</strong></div>
     </div>}
 
-    {!preparation&&calculation.valid&&showChangeTransfer&&calculation.changeTransferCents>0&&<p className="mt-3 rounded-xl bg-white p-4 font-bold">Kleingeld für Bar an Bank in 5-€-Scheinen aus dem Tresor: {formatEuroFromCents(calculation.changeTransferCents)}. Der Betrag ist in der Stückelung enthalten.</p>}
     {!preparation&&calculation.valid&&<label className="mt-5 block text-sm font-black">
       Tresor-SOLL laut EuroControl
       <input

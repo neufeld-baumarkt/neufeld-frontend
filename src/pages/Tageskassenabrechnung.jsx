@@ -61,7 +61,6 @@ export default function Tageskassenabrechnung() {
   const [searchParams, setSearchParams] = useSearchParams();
   const coinPickupOpen = searchParams.get('kleingeld') === 'abholung';
   const safeBagDayId = searchParams.get('safebag');
-  const [afterCloseSafeBagId, setAfterCloseSafeBagId] = useState(null);
   const setCoinPickupOpen = (open) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     if (open) next.set('kleingeld', 'abholung');
@@ -343,14 +342,6 @@ export default function Tageskassenabrechnung() {
         saveSafeCount={(payload)=>kassenabrechnungApi.saveSafeCount(payload,branch)}
         finalizeDay={(payload)=>kassenabrechnungApi.finalizeDay(payload,branch)}
         onComplete={async()=>{setWorkflowDrafts((current)=>({...current,day_close:null}));setArchiveRefreshKey((current)=>current+1);await loadReceiptClosings();}}
-        onSafeBagControl={async()=>{
-          const { closings } = await kassenabrechnungApi.openDepositReceipts(branch);
-          const day = closings?.find((closing)=>String(closing.businessDate).slice(0,10) === selectedBusinessDate && closing.safeBagPending);
-          if (!day) throw new Error('Die offene SafeBag-Kontrolle für diesen Geschäftstag wurde nicht gefunden. Prüft die fehlenden Belege.');
-          setAfterCloseSafeBagId(day.dayId);
-          setDayCloseV2Open(false);
-          openSafeBag(day.dayId);
-        }}
         onStartProcess={(process)=>toast(`${process.title} wird als Nächstes gemeinsam aufgebaut.`,{icon:'🧩'})}
         onClose={()=>setDayCloseV2Open(false)}
       />}
@@ -385,8 +376,7 @@ export default function Tageskassenabrechnung() {
       {branch&&branch.toLowerCase()!=='alle'&&cashShortcut&&<KassensturzModal key={cashShortcut} mode={cashShortcut} onClose={()=>openCashShortcut(null)}/>}
       {branch&&branch.toLowerCase()!=='alle'&&safeBagDayId&&<CashControlModal key={safeBagDayId}
         branch={branch} businessDate={selectedBusinessDate} bankDayId={safeBagDayId}
-        afterDayClose={safeBagDayId === afterCloseSafeBagId}
-        onClose={()=>{setAfterCloseSafeBagId(null);openSafeBag(null);}}
+        onClose={()=>openSafeBag(null)}
         onBankReleased={loadReceiptClosings}
         onDocumentWithoutCount={(dayId)=>{
           openSafeBag(null);

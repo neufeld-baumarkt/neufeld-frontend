@@ -15,10 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { formatEuroFromCents } from '../../lib/kasseneinzaehlung.mjs';
-import { BANK_BOOKING_INFO_TEXT, SAFE_CHECK_LABELS, buildDayCloseV2ViewModel, usesDeferredSafeAccess } from '../../lib/tagesabschlussV2.mjs';
+import { BANK_BOOKING_INFO_TEXT, SAFE_CHECK_LABELS, buildDayCloseV2ViewModel, safeBagCountMatches, usesDeferredSafeAccess } from '../../lib/tagesabschlussV2.mjs';
 import { finalizeDayCloseDemo } from '../../lib/tagesabschlussDemo.mjs';
 import { useCashCalculation } from '../../lib/useCashCalculation';
 import { useWorkflowDraftAutosave } from '../../lib/useWorkflowDraftAutosave';
+import TagesabschlussSafeBag from './TagesabschlussSafeBag';
 import BarAnBankV2Process from './BarAnBankV2Process';
 import TagesabschlussV2Finalize from './TagesabschlussV2Finalize';
 import TresorabschlussV2Process from './TresorabschlussV2Process';
@@ -87,7 +88,7 @@ function ProcessCard({ process, onStart, infoOpen, onToggleInfo }) {
   </div>;
 }
 
-export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft: draftAtOpen, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onSafeBagControl, onClose, calculateCash, demoMode = false, wizardEnabled = false }) {
+export default function TagesabschlussV2Modal({ branch, businessDate, context: initialContext, initialDraft: draftAtOpen, saveDraft, closeDraft, loadContext, verifyPin, saveDailyMetrics, saveSafeCount, finalizeDay, onComplete, onStartProcess, onClose, calculateCash, demoMode = false, wizardEnabled = false }) {
   const [initialDraft] = useState(draftAtOpen);
   const restored = initialDraft?.state || {};
   const canAdoptNewFlow = ['report', 'safe-access'].includes(initialDraft?.stage)
@@ -99,6 +100,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   const isWizard = wizardEnabled && !stepByStep;
   const directSafeBagAccess = deferredSafeAccess && branch === 'Münster';
   const [safeCountInput, setSafeCountInput] = useState(restored.safeCountInput || {});
+  const [safeBagDraft, setSafeBagDraft] = useState(restored.safeBagDraft || null);
   const [exceptionReason, setExceptionReason] = useState(restored.exceptionReason || '');
   const [switchingView, setSwitchingView] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
@@ -167,7 +169,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   }, [branch, continueAfterDailyMetrics, finalized, initialDraft, loadContext, wizardEnabled]);
   const dayRevision = dayCloseContext?.dayRevision;
   const draftNeedsReview = Boolean(initialDraft && restored.dayRevision !== dayRevision);
-  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount,dayRevision,deferredSafeAccess,stepByStep,safeCountInput,exceptionReason }),[deferredSafeAccess,stepByStep,safeCountInput,exceptionReason,activeProcess,canOpenDepositSafe,dayRevision,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
+  const draftState = useMemo(()=>({ report,reportData,canOpenDepositSafe,activeProcess,manualBanknoteCounts,localProcessStates,safeTargetInput,safeTargetCents,finalSafeCount,persistedFinalSafeCount,dayRevision,deferredSafeAccess,stepByStep,safeCountInput,safeBagDraft,exceptionReason }),[safeBagDraft,deferredSafeAccess,stepByStep,safeCountInput,exceptionReason,activeProcess,canOpenDepositSafe,dayRevision,finalSafeCount,localProcessStates,manualBanknoteCounts,persistedFinalSafeCount,report,reportData,safeTargetCents,safeTargetInput]);
   const draftSave = useWorkflowDraftAutosave({ enabled: !demoMode&&!finalized&&!['loading','load-error','resume','prerequisites'].includes(stage), initialDraft, stage, state: draftState, saveDraft });
   const switchView = async (event) => {
     const menu = event.currentTarget.closest('details');
@@ -206,12 +208,20 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   const useDrawerBanknotes = deferredSafeAccess || canOpenDepositSafe === false;
   const banknoteCounts = useDrawerBanknotes && context.individualCashBanknotes ? context.individualCashBanknotes : manualBanknoteCounts;
   const calculationPayload=useMemo(()=>({report,reportData,banknoteCounts,safeTargetInput}),[banknoteCounts,report,reportData,safeTargetInput]);
-  const {calculation:serverCalculation}=useCashCalculation({calculate:calculateCash,workflow:'day-close',payload:calculationPayload,enabled:Boolean(calculateCash),initialValue:null});
+  const {calculation:serverCalculation,error:calculationError}=useCashCalculation({calculate:calculateCash,workflow:'day-close',payload:calculationPayload,enabled:Boolean(calculateCash),initialValue:null});
   useEffect(()=>{
     const base = serverCalculation?.base;
     if (base) setCalculationSeed((current)=>JSON.stringify(current) === JSON.stringify(base) ? current : base);
   },[serverCalculation]);
   const bankCalculation=serverCalculation?.bank||{counts:{},finalCounts:{},banknoteTotalCents:0,valid:false};
+  const finalCalculationReady = !wizardEnabled || bankCalculation.valid;
+  const safeBagExpected = wizardEnabled && bankCalculation.bookingTotalCents > 0;
+  const safeBagCounts = safeBagDraft?.counts || {};
+  const safeBagChecked = safeBagExpected && safeBagDraft?.confirmed === true
+    && safeBagCountMatches(safeBagCounts, bankCalculation.bookingTotalCents);
+  const safeBagAvailable = branch === 'Münster' || canOpenDepositSafe === true;
+  const safeBagPending = safeBagExpected && (!safeBagAvailable || safeBagDraft?.unavailable === true);
+  const needsSafeBagCheck = safeBagExpected && !safeBagChecked && !safeBagPending;
   const bookingCompleted = localProcessStates['bank-booking']?.status === 'completed';
   const enrichedContext = useMemo(() => ({
     ...context,
@@ -281,6 +291,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       return rest;
     });
     if (deferredSafeAccess) setCanOpenDepositSafe(null);
+    setSafeBagDraft(null);
     setSafeCountInput({});
     setExceptionReason('');
     continueAfterDailyMetrics(deferredSafeAccess);
@@ -299,6 +310,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   };
 
   const chooseSafeAccess = (value) => {
+    setSafeBagDraft(null);
     setCanOpenDepositSafe(value);
     if (deferredSafeAccess) {
       if (value) setStage('safe-timer');
@@ -365,6 +377,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
     }
     setSafeTargetError('');
     setSafeTargetCents(parsed);
+    setSafeBagDraft(null);
     setLocalProcessStates((current) => {
       const { 'safe-movement': _movement, 'final-safe-count': _count, ...rest } = current;
       return { ...rest, 'bank-booking': { status: 'completed', completedAt: new Date().toISOString() } };
@@ -391,6 +404,8 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   };
 
   const finalizeV2 = async ({ firstPin, secondPin, closeException }) => {
+    if (!finalCalculationReady) throw new Error('Das gebuchte Bar an Bank konnte noch nicht geprüft werden.');
+    if (needsSafeBagCheck) throw new Error('Bestätigt zuerst die SafeBag-Kontrolle.');
     if (demoMode) {
       const completed = finalizeDayCloseDemo({ reportData, calculation:bankCalculation, safeCount:finalSafeCount });
       setFinalized(true);
@@ -442,8 +457,11 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
         looseChangePayoutConfirmed: true,
         additionalSafeSkimConfirmed: true,
         bankPayoutConfirmed: true,
-        depositSafeOpened: depositSafeCounted,
-        physicalBanknoteCounts: depositSafeCounted
+        depositSafeOpened: wizardEnabled ? safeBagChecked : depositSafeCounted,
+        safeBagBanknoteCounts: safeBagChecked
+          ? Object.fromEntries(Object.entries(safeBagCounts).map(([unit, quantity]) => [unit, Number(quantity)]))
+          : undefined,
+        physicalBanknoteCounts: !wizardEnabled && depositSafeCounted
           ? Object.fromEntries(Object.entries(bankCalculation.finalCounts).map(([euro, quantity]) => [Number(euro) * 100, quantity]))
           : undefined,
         safeBagConfirmed: true,
@@ -482,6 +500,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
       setFinalSafeCount(dayCloseContext?.finalSafeCount || null);
       setPersistedFinalSafeCount(dayCloseContext?.finalSafeCount || null);
       setFinalized(false);
+      setSafeBagDraft(null);
       setSafeCountInput({});
       setExceptionReason('');
       setStepByStep(false);
@@ -496,7 +515,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
   return <div className="fixed inset-0 z-[115] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="day-close-v2-title">
     <section className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-[#f7f4ef] text-black shadow-2xl sm:max-h-[94dvh] sm:rounded-3xl">
       <header className="flex items-center justify-between bg-[#800000] px-5 py-4 text-white">
-        <div><div className="text-xs font-bold uppercase tracking-[.2em] text-white/65">Tageskassenabrechnung · DEV</div><h2 id="day-close-v2-title" className="text-2xl font-black">Tagesabrechnung</h2></div>
+        <div><div className="text-xs font-bold uppercase tracking-[.2em] text-white/65">Tageskassenabrechnung</div><h2 id="day-close-v2-title" className="text-2xl font-black">Tagesabrechnung</h2></div>
         <div className="flex items-center gap-1">
           {wizardEnabled&&!finalized&&['report','safe-access','safe-arrival','safe-timer','dashboard','process'].includes(stage)&&
             <details className="relative">
@@ -565,6 +584,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
             setSafeTargetCents(null);
             setFinalSafeCount(null);
             setPersistedFinalSafeCount(null);
+            setSafeBagDraft(null);
             setSafeCountInput({});
             setExceptionReason('');
             setStage('report');
@@ -612,7 +632,6 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
 
         {stage==='process'&&(activeProcess==='bank-preparation'||activeProcess==='bank-booking')&&<BarAnBankV2Process
           mode={activeProcess}
-          showChangeTransfer={deferredSafeAccess}
           canOpenDepositSafe={depositSafeCounted}
           counts={banknoteCounts}
           calculation={bankCalculation}
@@ -646,7 +665,22 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           onBack={isWizard ? undefined : ()=>{setStage('dashboard');setActiveProcess('');}}
         />}
 
-        {stage==='process'&&activeProcess==='finalize'&&<TagesabschlussV2Finalize
+        {stage==='process'&&activeProcess==='finalize'&&!finalCalculationReady&&<p role="status" className="py-10 text-center font-bold">
+          {calculationError || 'Gebuchtes Bar an Bank wird geprüft …'}
+        </p>}
+        {stage==='process'&&activeProcess==='finalize'&&finalCalculationReady&&needsSafeBagCheck&&<TagesabschlussSafeBag
+          bookedCents={bankCalculation.bookingTotalCents}
+          counts={safeBagCounts}
+          setCounts={(update)=>setSafeBagDraft((current)=>({ counts: update(current?.counts || {}) }))}
+          timedAccess={deferredSafeAccess && !directSafeBagAccess}
+          onUnavailable={deferredSafeAccess && !directSafeBagAccess ? ()=>setSafeBagDraft({ unavailable: true }) : undefined}
+          onConfirm={()=>{
+            if (safeBagCountMatches(safeBagCounts, bankCalculation.bookingTotalCents))
+              setSafeBagDraft({ counts: safeBagCounts, confirmed: true });
+          }}
+        />}
+
+        {stage==='process'&&activeProcess==='finalize'&&finalCalculationReady&&!needsSafeBagCheck&&<TagesabschlussV2Finalize
           key={String(isWizard)}
           demoMode={demoMode}
           reportData={reportData}
@@ -656,13 +690,11 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
           missingSafeChecks={dayCloseContext?.missingSafeChecks}
           safeTargetCents={safeTargetCents}
           openSafeDifference={dayCloseContext?.openSafeDifference}
-          deferredSafeAccess={deferredSafeAccess}
-          safeBagAvailable={canOpenDepositSafe === true}
-          directSafeBagAccess={directSafeBagAccess}
+          guidedClose={wizardEnabled}
+          safeBagStatus={safeBagPending ? 'pending' : safeBagChecked ? 'checked' : 'not-needed'}
           reason={exceptionReason}
           onReasonChange={setExceptionReason}
           onSubmittingChange={setFinalizing}
-          onSafeBagControl={onSafeBagControl}
           onFinalize={finalizeV2}
           onBack={isWizard ? undefined : ()=>{setStage('dashboard');setActiveProcess('');}}
         />}
