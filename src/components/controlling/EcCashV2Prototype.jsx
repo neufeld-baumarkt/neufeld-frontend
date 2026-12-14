@@ -11,13 +11,14 @@ const PAYMENT_LABELS = { EC_CASH: 'EC-Kartenzahlungen', KREDITKARTE: 'Kreditkart
 const PROVIDER_BY_PAYMENT_TYPE = { EC_CASH: 'TeleCash', KREDITKARTE: 'FirstData' };
 const STATUS_LABELS = { OFFEN: 'Neu', IN_PRUEFUNG: 'In Prüfung', BESTAETIGT: 'Bestätigt', KORRIGIERT: 'Korrigiert', VERTAGT: 'Vertagt', AUSGLEICH_AUSSTEHEND: 'Fehlbetrag offen', EXTERN_BESTAETIGT: 'Über Transfer bestätigt', ABWEICHEND: 'Abweichung', vorgeschlagen: 'Vorschlag', bestaetigt: 'Bestätigt', abgelehnt: 'Abgelehnt', vertagt: 'Vertagt', offen: 'Offen' };
 
-function api(path, options = {}) {
+function api(path, options = {}, responseType = 'json') {
   const baseUrl = import.meta.env.VITE_API_URL;
   if (!baseUrl) return Promise.reject(new Error('VITE_API_URL fehlt.'));
   return fetch(`${baseUrl}/api/controlling${path}`, {
     ...options,
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('token') || ''}`, ...(options.headers || {}) },
   }).then(async (response) => {
+    if (response.ok && responseType === 'blob') return response.blob();
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.message || 'Die Anfrage ist fehlgeschlagen.');
     return payload;
@@ -65,6 +66,50 @@ function SummaryCards({ summary }) {
   </div>;
 }
 
+function TransferReportDownload({ year, month }) {
+  const [downloading, setDownloading] = useState('');
+  const [error, setError] = useState('');
+
+  async function download(format, mimeType) {
+    setDownloading(format);
+    setError('');
+    try {
+      const period = `${year}-${String(month).padStart(2, '0')}`;
+      const query = new URLSearchParams({ jahr: year, monat: month });
+      const blob = await api(`/v2/transfer-report/${format}?${query}`, { headers: { Accept: mimeType } }, 'blob');
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Alex2-Kartenzahlungen-${period}.${format}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setDownloading('');
+    }
+  }
+
+  const formats = [
+    { extension: 'pdf', label: 'PDF', mimeType: 'application/pdf' },
+    { extension: 'xlsx', label: 'Excel', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  ];
+  return <div>
+    <div role="group" aria-label="Monatsbericht herunterladen" className="flex flex-wrap items-center gap-2">
+      {formats.map(({ extension, label, mimeType }) => (
+        <button type="button" key={extension} disabled={Boolean(downloading)} onClick={() => download(extension, mimeType)}
+          className="rounded-lg border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-60">
+          {downloading === extension ? `${label} wird erstellt …` : `Monatsbericht als ${label}`}
+        </button>
+      ))}
+    </div>
+    <p className="mt-1 text-xs text-white/80">Export nach Umsatzmonat</p>
+    {error ? <p role="alert" className="mt-2 text-sm font-semibold text-white">{error}</p> : null}
+  </div>;
+}
+
 function Header({ activeView, setActiveView, year, setYear, month, setMonth, refresh, summary, onSwitchToClassic }) {
   return <>
     <div className="rounded-t-2xl bg-gradient-to-br from-[#570000] via-[#750000] to-[#971616] px-5 py-4 text-white lg:px-8">
@@ -80,7 +125,10 @@ function Header({ activeView, setActiveView, year, setYear, month, setMonth, ref
           <button type="button" onClick={refresh} className="rounded-lg bg-white px-4 py-2.5 text-sm font-black text-[#720000] shadow-sm transition hover:bg-white/90">Neu laden</button>
         </div>
       </div>
-      <div className="mt-3"><QlikExportControl /></div>
+      <div className="mt-3 flex flex-wrap items-start gap-3">
+        <QlikExportControl />
+        <TransferReportDownload year={year} month={month} />
+      </div>
     </div>
     <div className="border-b border-slate-200 bg-white px-4 py-3 lg:px-8">
       <div className="grid gap-2 md:grid-cols-3">
