@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import BestellModalBevermann from '../components/bestellungen/BestellModalBevermann';
 import BestellModalMellerud from '../components/bestellungen/BestellModalMellerud';
 import BestellungDetailModal from '../components/bestellungen/BestellungDetailModal';
 import MellerudArtikelManagerModal from '../components/bestellungen/MellerudArtikelManagerModal';
@@ -37,12 +38,15 @@ export default function Bestellungen() {
   const [selectedLieferant, setSelectedLieferant] = useState(null);
   const [detailOrderId, setDetailOrderId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [articleManagerOpen, setArticleManagerOpen] = useState(false);
+  const [managedSupplier, setManagedSupplier] = useState(null);
   const baseUrl = import.meta.env.VITE_API_URL;
 
   let user = null;
   try { user = JSON.parse(sessionStorage.getItem('user')); } catch {}
   const canManageArticles = canManageMellerudArticleMaster(user?.role);
+  const hasBevermannPreview = lieferanten.some((supplier) => (
+    normalizeSupplierCode(supplier.code) === 'bevermann' && supplier.preview_only === true
+  ));
 
   const token = sessionStorage.getItem('token');
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
@@ -77,7 +81,7 @@ export default function Bestellungen() {
 
   useEffect(() => { fetchLieferanten(); fetchBestellungen(); }, [fetchLieferanten, fetchBestellungen]);
 
-  const logout = () => {
+  const handleLogout = () => {
     logout();
     navigate('/');
   };
@@ -94,7 +98,7 @@ export default function Bestellungen() {
             <button type="button" onClick={() => setMenuOpen((open) => !open)} className="rounded-xl border border-white/20 bg-black/10 px-4 py-2 text-left">
               <span className="block text-xs text-white/60">Angemeldet als</span><strong>{user?.name || 'Unbekannt'}</strong>
             </button>
-            {menuOpen && <div className="absolute right-0 top-full z-30 mt-2 min-w-44 rounded-xl bg-white p-2 text-black shadow-xl"><button type="button" onClick={logout} className="w-full rounded-lg px-3 py-2 text-left hover:bg-black/5">Abmelden</button></div>}
+            {menuOpen && <div className="absolute right-0 top-full z-30 mt-2 min-w-44 rounded-xl bg-white p-2 text-black shadow-xl"><button type="button" onClick={handleLogout} className="w-full rounded-lg px-3 py-2 text-left hover:bg-black/5">Abmelden</button></div>}
           </div>
         </div>
       </header>
@@ -107,8 +111,13 @@ export default function Bestellungen() {
             <h2 className="mb-3 text-lg font-black">Neue Bestellung</h2>
             {loadingLieferanten ? <div className="text-white/55">Lieferanten werden geladen…</div> : lieferanten.length === 0 ? <div className="text-white/55">Keine aktiven Lieferanten.</div> : (
               <div className="space-y-2">{lieferanten.map((lieferant) => {
-                const implemented = lieferant.implemented || normalizeSupplierCode(lieferant.code) === 'mellerud';
-                return <button key={lieferant.id} type="button" disabled={!implemented} onClick={() => implemented && setSelectedLieferant(lieferant)} className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-[#800000] disabled:cursor-not-allowed disabled:opacity-50"><strong className="block">{lieferant.name}</strong><span className="mt-1 block text-xs text-white/55">{implemented ? `Mindestens ${lieferant.minimum_order_ve || 2} VE` : 'Workflow noch nicht verfügbar'}</span></button>;
+                const code = normalizeSupplierCode(lieferant.code);
+                const isBevermannPreview = code === 'bevermann' && lieferant.preview_only === true;
+                const implemented = lieferant.implemented || code === 'mellerud' || isBevermannPreview;
+                const subtitle = isBevermannPreview
+                  ? `Vorschau · Mindestens ${lieferant.minimum_order_ve} Paletten`
+                  : implemented ? `Mindestens ${lieferant.minimum_order_ve || 2} VE` : 'Workflow noch nicht verfügbar';
+                return <button key={lieferant.id} type="button" disabled={!implemented} onClick={() => setSelectedLieferant(lieferant)} className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-[#800000] disabled:cursor-not-allowed disabled:opacity-50"><strong className="block">{lieferant.name}</strong><span className="mt-1 block text-xs text-white/55">{subtitle}</span></button>;
               })}</div>
             )}
           </aside>
@@ -117,7 +126,10 @@ export default function Bestellungen() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="text-xl font-black">Gespeicherte Bestellungen</h2><p className="text-sm text-white/55">Verbindlich gespeichert und ausschließlich read-only.</p></div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                {canManageArticles && <button type="button" onClick={() => setArticleManagerOpen(true)} className="min-h-11 rounded-lg bg-white px-4 text-sm font-bold text-[#800000] hover:bg-white/90">Mellerud-Artikelstamm verwalten</button>}
+                {canManageArticles && <button type="button" onClick={() => setManagedSupplier('Mellerud')} className="min-h-11 rounded-lg bg-white px-4 text-sm font-bold text-[#800000] hover:bg-white/90">Mellerud-Artikelstamm verwalten</button>}
+                {canManageArticles && hasBevermannPreview && (
+                  <button type="button" onClick={() => setManagedSupplier('Bevermann')} className="min-h-11 rounded-lg bg-white px-4 text-sm font-bold text-[#800000] hover:bg-white/90">Bevermann-Artikelstamm verwalten</button>
+                )}
                 <button type="button" onClick={fetchBestellungen} disabled={loadingBestellungen} className="min-h-11 rounded-lg border border-white/15 px-4 text-sm font-semibold hover:bg-white/10 disabled:opacity-50">Aktualisieren</button>
               </div>
             </div>
@@ -129,8 +141,11 @@ export default function Bestellungen() {
       </div>
 
       <BestellModalMellerud isOpen={!!selectedLieferant && normalizeSupplierCode(selectedLieferant.code) === 'mellerud'} lieferant={selectedLieferant} onClose={() => setSelectedLieferant(null)} onSaved={fetchBestellungen} />
+      {selectedLieferant?.preview_only === true && normalizeSupplierCode(selectedLieferant.code) === 'bevermann' && (
+        <BestellModalBevermann lieferant={selectedLieferant} onClose={() => setSelectedLieferant(null)} />
+      )}
       <BestellungDetailModal orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={fetchBestellungen} />
-      <MellerudArtikelManagerModal isOpen={articleManagerOpen} onClose={() => setArticleManagerOpen(false)} />
+      {managedSupplier && <MellerudArtikelManagerModal isOpen supplierName={managedSupplier} onClose={() => setManagedSupplier(null)} />}
     </main>
   );
 }

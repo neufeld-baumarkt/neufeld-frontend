@@ -106,6 +106,8 @@ export default function SplitModal_Mellerud({
   bestellteKartons,
   existingSplitData = null,
   filialen = [],
+  supplierName = 'Mellerud',
+  packageLabel = 'Karton',
 }) {
   const [rows, setRows] = useState([]);
 
@@ -162,6 +164,7 @@ export default function SplitModal_Mellerud({
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         onClose?.();
       }
     };
@@ -408,7 +411,7 @@ export default function SplitModal_Mellerud({
                 Split-Verteilung
               </div>
               <div className="mt-2 text-sm text-black/65">
-                Mellerud · artikelbezogene Verteilung
+                {supplierName} · artikelbezogene Verteilung
               </div>
               <div className="mt-4 space-y-1">
                 <div className="text-lg font-semibold break-words">{articleName}</div>
@@ -420,6 +423,7 @@ export default function SplitModal_Mellerud({
 
             <button
               type="button"
+              autoFocus
               onClick={() => onClose?.()}
               className="shrink-0 px-4 py-2 rounded-xl border border-black/10 bg-white hover:bg-black/5 transition"
             >
@@ -437,7 +441,7 @@ export default function SplitModal_Mellerud({
 
             <div className="rounded-2xl bg-white border border-black/10 px-4 py-3">
               <div className="text-xs uppercase tracking-wide text-black/50">Bestellt</div>
-              <div className="mt-1 text-lg font-bold">{normalizedBestellteKartons} Karton</div>
+              <div className="mt-1 text-lg font-bold">{normalizedBestellteKartons} {packageLabel}</div>
             </div>
 
             <div className="rounded-2xl bg-white border border-black/10 px-4 py-3">
@@ -484,7 +488,7 @@ export default function SplitModal_Mellerud({
                 className="h-[46px] rounded-xl border border-black/15 bg-white px-3 outline-none focus:ring-2 focus:ring-black/10"
               >
                 <option value="">Bitte Einheit wählen</option>
-                <option value="karton">Karton</option>
+                <option value="karton">{packageLabel}</option>
                 <option value="stueck">Stück</option>
               </select>
             </label>
@@ -596,7 +600,7 @@ export default function SplitModal_Mellerud({
                     <div>
                       <div className="text-xs uppercase tracking-wide text-black/45">Einheit</div>
                       <div className="mt-1 font-bold">
-                        {row.einheit === 'karton' ? 'Karton' : 'Stück'}
+                        {row.einheit === 'karton' ? packageLabel : 'Stück'}
                       </div>
                     </div>
 
