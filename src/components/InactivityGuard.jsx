@@ -29,6 +29,7 @@ export default function InactivityGuard() {
     let activityInFlight = false;
     let statusInFlight = false;
     let verifying = false;
+    let verifyOnFailure = false;
     let lastSentAt = -Infinity;
     let pendingActivityAt = null;
 
@@ -52,6 +53,7 @@ export default function InactivityGuard() {
       }
       setWarningSeconds(state.warningSeconds || 0);
       if (Number.isFinite(state.nextCheckMs)) countdown = window.setTimeout(repaint, Math.max(1, state.nextCheckMs));
+      return state;
     }
 
     async function request(activity = false) {
@@ -80,13 +82,17 @@ export default function InactivityGuard() {
       return true;
     }
 
-    async function checkSession(block = false) {
+    async function checkSession(resumeCheck = false) {
       if (!isCurrent() || document.visibilityState !== 'visible') return;
-      repaint();
+      const state = repaint();
       if (!isCurrent()) return;
-      if (block) {
-        verifying = true;
-        setVerification('checking');
+      if (resumeCheck) {
+        verifyOnFailure = true;
+        // A session with a known, unexpired deadline can keep accepting input during the check.
+        if (verifying || !Number.isFinite(state?.nextCheckMs)) {
+          verifying = true;
+          setVerification('checking');
+        }
       }
       if (statusInFlight) return;
       statusInFlight = true;
@@ -96,8 +102,14 @@ export default function InactivityGuard() {
           setVerification('');
         }
       } catch {
-        if (verifying && isCurrent()) setVerification('unavailable');
-      } finally { statusInFlight = false; }
+        if ((verifying || verifyOnFailure) && isCurrent()) {
+          verifying = true;
+          setVerification('unavailable');
+        }
+      } finally {
+        statusInFlight = false;
+        verifyOnFailure = false;
+      }
     }
 
     function sendPendingActivity() {
