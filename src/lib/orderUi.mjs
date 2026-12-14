@@ -20,7 +20,7 @@ export function mellerudArticleMatchesSearch(article, searchTerm) {
     .some((value) => value.includes(term));
 }
 
-export function mellerudArticleMasterMatchesSearch(article, searchTerm) {
+export function orderArticleMasterMatchesSearch(article, searchTerm) {
   const term = normalizeOrderSearchValue(searchTerm);
   if (!term) return true;
 

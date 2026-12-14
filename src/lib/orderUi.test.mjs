@@ -5,8 +5,8 @@ import {
   compactSplitPayload,
   dateInBerlin,
   mellerudArticleMatchesSearch,
-  mellerudArticleMasterMatchesSearch,
   normalizeSupplierCode,
+  orderArticleMasterMatchesSearch,
   orderMeetsMinimumVe,
 } from './orderUi.mjs';
 
@@ -52,9 +52,9 @@ test('article-master search also finds the supplier article number', () => {
     ean: '4004666005047', kunden_art_nr: 'NF-4711',
     supplier_article_no: '2001005047', name: 'Schimmel Schutz 0,5l',
   };
-  assert.equal(mellerudArticleMasterMatchesSearch(article, '2001005047'), true);
-  assert.equal(mellerudArticleMasterMatchesSearch(article, 'nicht vorhanden'), false);
-  assert.equal(mellerudArticleMasterMatchesSearch(article, ''), true);
+  assert.equal(orderArticleMasterMatchesSearch(article, '2001005047'), true);
+  assert.equal(orderArticleMasterMatchesSearch(article, 'nicht vorhanden'), false);
+  assert.equal(orderArticleMasterMatchesSearch(article, ''), true);
 });
 
 test('split payload contains only user intent, never client-calculated money', () => {
