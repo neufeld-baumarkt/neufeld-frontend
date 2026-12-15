@@ -125,6 +125,32 @@ export default function BestellungDetailModal({ orderId, onClose, onChanged }) {
 
             {order.dispatch_error && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Versandhinweis:</strong> {order.dispatch_error}</div>}
 
+            {order.split_snapshot?.delivery && (
+              <section className="grid gap-4 sm:grid-cols-2" aria-label="Bevermann-Lieferung und Budgetbelastung">
+                <div>
+                  <h3 className="mb-2 text-lg font-black">Lieferadressen</h3>
+                  <div className="grid gap-2">
+                    {order.split_snapshot.delivery.profiles.map((profile) => (
+                      <address key={profile.filiale} className="rounded-lg border p-3 text-sm not-italic">
+                        <strong className="block">{profile.filiale} · {profile.firma}</strong>
+                        {profile.strasse} · {profile.ort}
+                      </address>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="mb-2 text-lg font-black">Budgetbelastung netto</h3>
+                  <dl className="grid gap-2 rounded-lg border p-3 text-sm">
+                    {(order.split_snapshot.mode === 'split'
+                      ? [order.split_snapshot.rest, ...order.split_snapshot.targets] : [order.split_snapshot])
+                      .filter(({ betrag }) => Number(betrag) > 0).map(({ filiale, betrag }) => (
+                        <div key={filiale} className="flex justify-between gap-3"><dt>{filiale}</dt><dd>{money(betrag)}</dd></div>
+                      ))}
+                  </dl>
+                </div>
+              </section>
+            )}
+
             <section>
               <h3 className="mb-3 text-lg font-black">Bestellte Positionen</h3>
               <div className="overflow-x-auto rounded-xl border">
