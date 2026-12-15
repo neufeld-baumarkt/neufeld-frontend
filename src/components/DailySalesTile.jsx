@@ -15,7 +15,7 @@ function adjacentDate(businessDate, days) {
 
 const arrowClass = 'flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30';
 
-export default function DailySalesTile() {
+export default function DailySalesTile({ refreshKey = 0 }) {
   const [selectedDate, setSelectedDate] = useState(null);
   const [view, setView] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -50,7 +50,7 @@ export default function DailySalesTile() {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [selectedDate, retry]);
+  }, [selectedDate, retry, refreshKey]);
 
   const current = view?.selectedDate === selectedDate ? view : null;
   const businessDate = selectedDate ?? current?.data?.businessDate;
