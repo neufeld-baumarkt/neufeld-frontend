@@ -8,6 +8,7 @@ import DepositBetaTile from '../components/DepositBetaTile';
 import DailySalesTile from '../components/DailySalesTile';
 import CoinRollAlertTile from '../components/CoinRollAlertTile';
 import SafeDifferenceTile from '../components/SafeDifferenceTile';
+import DailyRevenueDifferenceTile from '../components/DailyRevenueDifferenceTile';
 import PendingSafeCountTile from '../components/PendingSafeCountTile';
 import CardPaymentsBetaTile from '../components/CardPaymentsBetaTile';
 import FullscreenToggle from '../components/FullscreenToggle';
@@ -47,6 +48,7 @@ function Startseite() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuGridOpen, setMenuGridOpen] = useState(false);
+  const [salesRefresh, setSalesRefresh] = useState(0);
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -166,10 +168,11 @@ function Startseite() {
 
       <div className="relative z-20 mx-7 mt-[150px] space-y-6 sm:ml-[56px] sm:mr-10 lg:ml-[390px] lg:mr-20 lg:mt-5 xl:ml-[450px]">
         <div className="dashboard-tiles grid max-w-[73.5rem] grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-3 empty:hidden">
-          <div className="w-full min-w-0 max-w-[24rem]"><DailySalesTile /></div>
+          <div className="w-full min-w-0 max-w-[24rem]"><DailySalesTile refreshKey={salesRefresh} /></div>
           <DepositBetaTile className="" />
           <CardPaymentsBetaTile />
           {canUseCashModule(user) && <SafeDifferenceTile key={user.id || user.name} />}
+          <DailyRevenueDifferenceTile key={`revenue-${user?.id}`} onCorrection={() => setSalesRefresh(current => current + 1)} />
           {rollAlertBranch && <PendingSafeCountTile key={'safe-'+rollAlertBranch} branch={rollAlertBranch} />}
           {rollAlertBranch && <CoinRollAlertTile key={rollAlertBranch} branch={rollAlertBranch} />}
         </div>

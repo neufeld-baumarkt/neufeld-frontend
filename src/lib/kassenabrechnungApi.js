@@ -75,6 +75,13 @@ export const kassenabrechnungApi = {
     const query = businessDate ? '?' + new URLSearchParams({ businessDate }) : '';
     return request('/api/tageskasse/dashboard/daily-sales' + query, { signal, cache: 'no-store' });
   },
+  dailyRevenueDifferences(signal) {
+    return request('/api/tageskasse/daily-revenue-differences', { signal, cache:'no-store' });
+  },
+  correctDailyRevenue(id, payload) {
+    return request(`/api/tageskasse/daily-revenue-differences/${encodeURIComponent(id)}`,
+      { method:'PUT', body:JSON.stringify(payload) });
+  },
   bankReleaseDays(branch) {
     return request('/api/tageskasse/bank-releases', { cache:'no-store' }, branch);
   },

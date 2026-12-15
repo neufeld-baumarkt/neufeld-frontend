@@ -597,7 +597,7 @@ export default function TagesabschlussV2Modal({ branch, businessDate, context: i
             <strong className="block text-lg">In die Signal-Gruppe senden:</strong>
             <span className="mt-1 block">{branch} · Tagesumsatz · Kundenanzahl · Durchschnittsbon</span>
           </div>
-          {errors.form&&<div className="mt-5 rounded-xl border-2 border-red-300 bg-red-50 p-4 font-bold text-red-800">{errors.form}</div>}
+          {errors.form&&<div role="alert" className="mt-5 rounded-xl border-2 border-red-300 bg-red-50 p-4 font-bold text-red-800">{errors.form}</div>}
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label="Tagesumsatz" name="dailyRevenue" value={report.dailyRevenue} error={errors.dailyRevenue} onChange={updateReport}/>
             <Field label="Kundenanzahl" name="customerCount" value={report.customerCount} error={errors.customerCount} onChange={updateReport} integer/>

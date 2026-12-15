@@ -140,6 +140,17 @@ export function validateDailyReport(values = {}) {
   };
 }
 
+export function dailyReportMismatch({ dailyRevenueCents, customerCount, averageReceiptCents }) {
+  if (customerCount === 0) {
+    return dailyRevenueCents === 0 && averageReceiptCents === 0 ? null
+      : 'Bei 0 Kunden müssen Tagesumsatz und Ø-Bon jeweils 0,00 € betragen. Bitte prüft alle drei Werte.';
+  }
+  const expected = Math.round(dailyRevenueCents / customerCount);
+  if (expected === averageReceiptCents) return null;
+  const amount = new Intl.NumberFormat('de-DE', { style:'currency', currency:'EUR' }).format(expected / 100);
+  return `Aus Tagesumsatz und Kundenanzahl ergibt sich ein Ø-Bon von ${amount}. Bitte prüft alle drei Werte.`;
+}
+
 export const BANKNOTE_DENOMINATIONS = Object.freeze([5, 10, 20, 50, 100, 200]);
 
 export function mapDayCloseContextToV2(dayContext = {}) {
