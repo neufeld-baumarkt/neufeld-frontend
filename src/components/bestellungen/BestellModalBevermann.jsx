@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { getToken, getUser } from '../../lib/auth';
-import { dateInBerlin, orderArticleMasterMatchesSearch, orderMeetsMinimumVe } from '../../lib/orderUi.mjs';
-import { summarizeBevermannOrder } from '../../lib/bevermannOrder.mjs';
+import { compactSplitPayload, dateInBerlin, orderArticleMasterMatchesSearch, orderMeetsMinimumVe } from '../../lib/orderUi.mjs';
+import { planBevermannDelivery, summarizeBevermannOrder } from '../../lib/bevermannOrder.mjs';
+import BevermannLieferVorschau from './BevermannLieferVorschau';
 import SplitModal_Mellerud from './SplitModal_Mellerud';
 
 const euros = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -13,10 +15,11 @@ const field = 'mt-2 flex min-h-11 w-full items-center rounded-lg border border-b
 const articleColumns = ['EAN-Nr.', 'Neufeld-Art.-Nr.', 'Bevermann-Art.-Nr.', 'Artikelbezeichnung', 'VE / Stück',
   'Einzel-EK', 'Paletten-EK', 'Paletten', 'Zeilensumme', 'Split'];
 
-export default function BestellModalBevermann({ lieferant, onClose }) {
+export default function BestellModalBevermann({ lieferant, onClose, onSaved }) {
   const dialogRef = useRef(null);
   const previewRef = useRef(null);
   const searchRef = useRef(null);
+  const savingRef = useRef(false);
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -26,9 +29,13 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
   const [highlightedArticle, setHighlightedArticle] = useState(null);
   const [quantities, setQuantities] = useState({});
   const [splits, setSplits] = useState({});
+  const [deliveryMode, setDeliveryMode] = useState('');
   const [splitArticle, setSplitArticle] = useState(null);
   const [preview, setPreview] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const [pendingOrder, setPendingOrder] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [today] = useState(() => dateInBerlin());
   const user = getUser();
   const draftKey = `bestellungen.bevermann.dev.${user?.id ?? user?.name ?? ''}`;
@@ -57,9 +64,14 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
             return orderable && split?.source_filiale === draft.branch
               && split.bestellte_kartons === Number(draft.quantities?.[id])
               && split.ve_groesse === ve_stueck && split.ek_einzel === ek_cent / 100
-              && split.zeilen.every((row) => data.branches.includes(row.target_filiale))
+              && Array.isArray(split.zeilen)
+              && split.zeilen.every((row) => data.splitBranches.includes(row.target_filiale))
               ? [[id, split]] : [];
           })));
+          if (['both', 'internal'].includes(draft.deliveryMode)) setDeliveryMode(draft.deliveryMode);
+          if (draft.pendingOrder?.submission_id && draft.pendingOrder.filiale === draft.branch) {
+            setPendingOrder(draft.pendingOrder);
+          }
         }
       } catch {
         // A missing or unreadable local draft must not prevent starting a new one.
@@ -77,12 +89,26 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
 
   const articles = catalog?.items ?? [];
   const branches = catalog?.branches ?? [];
+  const splitBranches = catalog?.splitBranches ?? [];
   const minimum = catalog?.supplier.minimum_order_ve ?? lieferant.minimum_order_ve;
   const order = summarizeBevermannOrder(articles, quantities);
   const positions = new Map(order.positions.map((position) => [position.article.id, position]));
-  const canPreview = Boolean(branch) && orderMeetsMinimumVe(order.pallets, minimum) && !order.invalidQuantity;
+  const delivery = planBevermannDelivery({
+    positions: order.positions, splits, source: branch, mode: deliveryMode,
+    neighbor: catalog?.deliveryPartners?.[branch], profiles: catalog?.branchProfiles ?? {},
+  });
+  const canPreview = Boolean(branch) && orderMeetsMinimumVe(order.pallets, minimum)
+    && !order.invalidQuantity && delivery.errors.length === 0;
   const results = search.trim() ? articles.filter((article) => orderArticleMasterMatchesSearch(article, search)) : [];
   const supplierNumberCounts = new Map();
+  const budgetAmounts = new Map([[branch, order.totalCents]]);
+  for (const { article } of order.positions) {
+    for (const { target, units } of delivery.allocations.get(article.id) ?? []) {
+      const cents = units * article.ek_cent;
+      budgetAmounts.set(branch, budgetAmounts.get(branch) - cents);
+      budgetAmounts.set(target, (budgetAmounts.get(target) ?? 0) + cents);
+    }
+  }
   for (const { supplier_article_no: number } of articles) {
     supplierNumberCounts.set(number, (supplierNumberCounts.get(number) || 0) + 1);
   }
@@ -118,25 +144,73 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
   const changeQuantity = (id, value) => {
     setQuantities((current) => ({ ...current, [id]: value }));
     setSplits(({ [id]: _previous, ...rest }) => rest);
+    if (splits[id]) setDeliveryMode('');
+  };
+
+  const storeDraft = (pending = null) => {
+    sessionStorage.setItem(draftKey, JSON.stringify({ branch, quantities, splits, deliveryMode, pendingOrder: pending }));
   };
 
   const saveDraft = () => {
     if (!canPreview) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ branch, quantities, splits }));
+      storeDraft();
       setSaveMessage('Entwurf in diesem Browser-Tab gespeichert.');
     } catch {
       setSaveMessage('Der Entwurf konnte in diesem Browser-Tab nicht gespeichert werden.');
     }
   };
 
-  const rows = preview ? order.positions.map(({ article }) => article) : articles;
+  const submitOrder = async () => {
+    if (savingRef.current || (!canPreview && !pendingOrder)) return;
+    savingRef.current = true;
+    setSubmitting(true);
+    setSubmitError('');
+    let response;
+    try {
+      const submission = pendingOrder ?? {
+        submission_id: crypto.randomUUID(),
+        supplier: 'bevermann',
+        filiale: branch,
+        bestelldatum: today,
+        delivery_mode: delivery.hasSplit ? deliveryMode : 'single',
+        positionen: order.positions.map(({ article, quantity }) => ({
+          articleId: article.id, menge_kartons: quantity, revision: article.revision,
+          ve_stueck: article.ve_stueck, ek_cent: article.ek_cent,
+        })),
+        split_details: compactSplitPayload(Object.fromEntries(
+          order.positions.filter(({ article }) => splits[article.id]).map(({ article }) => [article.id, splits[article.id]])
+        )),
+      };
+      storeDraft(submission);
+      setPendingOrder(submission);
+      response = await axios.post(`${import.meta.env.VITE_API_URL}/api/bestellungen`, { order: submission }, {
+        headers: { Authorization: `Bearer ${getToken()}` },
+        timeout: 15000,
+      });
+    } catch (error) {
+      if ([400, 404, 409].includes(error.response?.status)) {
+        setPendingOrder(null);
+        try { storeDraft(); } catch {}
+      }
+      setSubmitError(error.response?.data?.message || 'Bestellung konnte nicht bestätigt werden. Bitte denselben Buchungsvorgang erneut versuchen.');
+    } finally {
+      savingRef.current = false;
+      setSubmitting(false);
+    }
+    if (response) {
+      try { sessionStorage.removeItem(draftKey); } catch {}
+      toast.success('Bestellung gespeichert und Filialbudgets belastet.');
+      onClose();
+      void onSaved?.();
+    }
+  };
 
   return (
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      onCancel={(event) => { if (splitArticle) event.preventDefault(); }}
+      onCancel={(event) => { if (splitArticle || savingRef.current) event.preventDefault(); }}
       aria-labelledby="bevermann-order-title"
       className="fixed inset-0 m-auto max-h-[calc(100dvh_-_1rem)] w-[calc(100%_-_1rem)] max-w-[1700px] overflow-auto overscroll-contain rounded-2xl bg-white p-0 text-black shadow-2xl backdrop:bg-black/60 sm:w-[calc(100%_-_3rem)]"
     >
@@ -147,13 +221,13 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
               <h2 id="bevermann-order-title" className="text-2xl font-extrabold tracking-tight sm:text-[32px]">BEVERMANN</h2>
               <p className="mt-1 text-sm text-black/70">Bestellvorschau · Mindestbestellung {minimum} Paletten</p>
             </div>
-            <button type="button" className={button} onClick={() => dialogRef.current.close()}>Schließen</button>
+            <button type="button" className={button} disabled={submitting} onClick={() => dialogRef.current.close()}>Schließen</button>
           </div>
           <div className="mt-5 grid gap-4 border-t border-black pt-4 sm:grid-cols-3">
             <label className="text-sm font-semibold">
               Filiale
-              <select className={field} value={branch} disabled={preview || !catalog?.canSelectBranch || branches.length === 0}
-                onChange={(event) => { setBranch(event.target.value); setSplits({}); }}>
+              <select className={field} value={branch} disabled={preview || !!pendingOrder || !catalog?.canSelectBranch || branches.length === 0}
+                onChange={(event) => { setBranch(event.target.value); setSplits({}); setDeliveryMode(''); }}>
                 <option value="">{catalog ? 'Bitte Filiale auswählen' : 'Filialen werden geladen …'}</option>
                 {branches.map((name) => <option key={name}>{name}</option>)}
               </select>
@@ -173,11 +247,18 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
         )}
         {!loadError && !catalog && <p className="px-6 py-5" role="status">Bevermann-Artikel werden geladen …</p>}
 
-        {catalog && <>
+        {catalog && pendingOrder && (
+          <div className="space-y-3 p-4 sm:px-6">
+            <p role="status">{submitting ? 'Bestellung und Budgets werden gebucht …' : 'Für diese Bestellung steht noch eine Buchungsbestätigung aus.'}</p>
+            {!submitting && <button type="button" className={action} onClick={submitOrder}>Buchung erneut prüfen</button>}
+          </div>
+        )}
+        {submitError && <p className="px-4 pt-3 text-sm font-semibold text-red-700 sm:px-6" role="alert">{submitError}</p>}
+        {catalog && !pendingOrder && <>
           {preview ? (
             <section className="border-b border-black/15 px-4 py-4 sm:px-6" aria-labelledby="bevermann-preview-title">
               <h3 id="bevermann-preview-title" ref={previewRef} tabIndex={-1} className="text-lg font-bold">Bestellvorschau</h3>
-              <p className="text-sm text-black/65">Der Entwurf wird in diesem Browser-Tab gespeichert.</p>
+              <p className="text-sm text-black/65">Beim Buchen wird die Bestellung gespeichert und der Netto-EK auf die Filialbudgets verteilt.</p>
             </section>
           ) : (
             <div className="relative z-20 border-b border-black/15 px-4 py-4 sm:px-6">
@@ -207,6 +288,19 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
             </div>
           )}
 
+          {preview ? (
+            <>
+              <BevermannLieferVorschau deliveries={delivery.deliveries} allocations={delivery.allocations} positions={order.positions} money={money} />
+              <section className="border-t border-black/15 px-4 py-4 sm:px-6" aria-label="Budgetbelastung">
+                <h4 className="font-bold">Budgetbelastung netto</h4>
+                <dl className="mt-2 grid max-w-md gap-1 text-sm">
+                  {[...budgetAmounts].filter(([, cents]) => cents > 0).map(([filiale, cents]) => (
+                    <div className="flex justify-between gap-3" key={filiale}><dt>{filiale}</dt><dd>{money(cents)}</dd></div>
+                  ))}
+                </dl>
+              </section>
+            </>
+          ) : <>
           <div className="max-h-[50dvh] w-full overflow-auto" role="region" aria-label="Bevermann-Artikelpositionen" tabIndex={0}>
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-[#f4f4f4]">
@@ -217,7 +311,7 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((article) => {
+                {articles.map((article) => {
                   const position = positions.get(article.id);
                   const split = splits[article.id];
                   return (
@@ -237,7 +331,7 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
                       <td className="whitespace-nowrap px-3 py-2 text-right">{money(article.ek_cent)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right">{money(article.ek_cent * article.ve_stueck)}</td>
                       <td className="px-3 py-2 text-right">
-                        {preview ? position.quantity : article.orderable ? (
+                        {article.orderable ? (
                           <input type="text" inputMode="numeric" value={quantities[article.id] ?? ''} disabled={!branch}
                             aria-label={`Paletten für ${article.name}`}
                             onChange={(event) => changeQuantity(article.id, event.target.value)}
@@ -247,20 +341,12 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-semibold">{money(position?.cents ?? 0)}</td>
                       <td className="px-3 py-2 text-right">
-                        {preview ? (
-                          split?.zeilen.length ? (
-                            <ul className="whitespace-nowrap">
-                              {split.zeilen.map((row) => <li key={row.target_filiale}>{row.target_filiale} · {row.menge_stueck_berechnet} Stück</li>)}
-                            </ul>
-                          ) : '—'
-                        ) : (
-                          <button type="button" className="min-h-10 whitespace-nowrap rounded-lg border border-black/20 px-3 font-semibold disabled:opacity-40"
-                            disabled={!branch || !position || branches.length < 2}
-                            aria-label={`Split für ${article.name}`}
-                            onClick={() => setSplitArticle(article)}>
-                            {split ? 'Split bearbeiten' : 'Split'}
-                          </button>
-                        )}
+                        <button type="button" className="min-h-10 whitespace-nowrap rounded-lg border border-black/20 px-3 font-semibold disabled:opacity-40"
+                          disabled={!branch || !position || splitBranches.length < 2}
+                          aria-label={`Split für ${article.name}`}
+                          onClick={() => setSplitArticle(article)}>
+                          {split ? 'Split bearbeiten' : 'Split'}
+                        </button>
                       </td>
                     </tr>
                   );
@@ -268,6 +354,20 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
               </tbody>
             </table>
           </div>
+          {delivery.hasSplit && (
+            <fieldset className="flex flex-wrap gap-x-5 gap-y-2 border-t border-black/15 px-4 py-4 text-sm sm:px-6">
+              <legend className="px-1 font-bold">Soll Bevermann an beide Filialen liefern?</legend>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="bevermann-delivery" checked={deliveryMode === 'both'} onChange={() => setDeliveryMode('both')} />
+                Ja, an beide Filialen
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="bevermann-delivery" checked={deliveryMode === 'internal'} onChange={() => setDeliveryMode('internal')} />
+                Nein, nur an {branch}. Den Split intern verteilen.
+              </label>
+            </fieldset>
+          )}
+          </>}
 
           <footer className="sticky bottom-0 z-10 border-t border-black bg-white px-4 py-4 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -275,6 +375,7 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
                 {!branch && (branches.length ? 'Bitte zuerst eine Filiale auswählen.' : 'Keine aktive Bestellfiliale zugeordnet.')}
                 {branch && order.invalidQuantity && 'Bitte gültige ganze Palettenmengen eingeben.'}
                 {branch && !order.invalidQuantity && order.pallets < minimum && `Die Bestellung muss mindestens ${minimum} Paletten enthalten.`}
+                {delivery.errors.map((message) => <p key={message}>{message}</p>)}
                 {preview && saveMessage && <span className="text-black">{saveMessage}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-4 sm:gap-6">
@@ -282,7 +383,8 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
                 <div><div className="text-sm text-black/65">Gesamtsumme netto</div><strong className="text-2xl">{money(order.totalCents)}</strong></div>
                 {preview ? <>
                   <button type="button" className={button} onClick={() => { setPreview(false); setSaveMessage(''); }}>Bearbeiten</button>
-                  <button type="button" className={action} onClick={saveDraft}>Entwurf speichern</button>
+                  <button type="button" className={button} onClick={saveDraft}>Entwurf speichern</button>
+                  <button type="button" className={action} disabled={!canPreview} onClick={submitOrder}>Bestellung und Budgets buchen</button>
                 </> : (
                   <button type="button" className={action} disabled={!canPreview} onClick={() => setPreview(true)}>Bestellvorschau öffnen</button>
                 )}
@@ -299,11 +401,14 @@ export default function BestellModalBevermann({ lieferant, onClose }) {
           sourceFiliale={branch}
           bestellteKartons={positions.get(splitArticle.id)?.quantity}
           existingSplitData={splits[splitArticle.id]}
-          filialen={branches}
+          filialen={splitBranches}
           onClose={() => setSplitArticle(null)}
-          onSave={(split) => setSplits(({ [splitArticle.id]: _previous, ...rest }) => (
-            split ? { ...rest, [splitArticle.id]: split } : rest
-          ))}
+          onSave={(split) => {
+            setSplits(({ [splitArticle.id]: _previous, ...rest }) => (
+              split ? { ...rest, [splitArticle.id]: split } : rest
+            ));
+            setDeliveryMode('');
+          }}
         />
       )}
     </dialog>

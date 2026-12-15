@@ -142,7 +142,7 @@ export default function Bestellungen() {
 
       <BestellModalMellerud isOpen={!!selectedLieferant && normalizeSupplierCode(selectedLieferant.code) === 'mellerud'} lieferant={selectedLieferant} onClose={() => setSelectedLieferant(null)} onSaved={fetchBestellungen} />
       {selectedLieferant?.preview_only === true && normalizeSupplierCode(selectedLieferant.code) === 'bevermann' && (
-        <BestellModalBevermann lieferant={selectedLieferant} onClose={() => setSelectedLieferant(null)} />
+        <BestellModalBevermann lieferant={selectedLieferant} onClose={() => setSelectedLieferant(null)} onSaved={fetchBestellungen} />
       )}
       <BestellungDetailModal orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={fetchBestellungen} />
       {managedSupplier && <MellerudArtikelManagerModal isOpen supplierName={managedSupplier} onClose={() => setManagedSupplier(null)} />}
